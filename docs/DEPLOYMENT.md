@@ -287,6 +287,9 @@ dan `backup-metadata.json` berisi path dump, daftar migration, dan jumlah file.
 Kedua dump, metadata, path, dan jumlah file diverifikasi sebelum penyimpanan.
 Arsip lama tetap dapat diakses melalui API backup, tetapi tidak didukung untuk
 restore API.
+Restore memerlukan `mysql` client pada host aplikasi untuk mengimpor SQL dump
+aplikasi. Client memakai koneksi MySQL yang sama dengan aplikasi. User MySQL
+memerlukan izin `LOCK TABLES` untuk melindungi tabel operasional saat import.
 
 Jangan jalankan migration selama backup, restore, atau rollback berlangsung.
 Di production, hentikan scheduler dan worker terkait secara aman sebelum
