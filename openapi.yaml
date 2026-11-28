@@ -978,28 +978,39 @@ paths:
       tags: [Backup & Restore]
       summary: Menampilkan histori restore
       operationId: listRestores
-      description: Histori terbaru terlebih dahulu. Rentang tanggal memakai tanggal pembuatan histori dalam zona Asia/Jakarta.
+      description: |
+        Hanya Super Admin dengan permission restores-access. Histori diurutkan menurut
+        created_at terbaru, lalu id terbaru. start_date dan end_date memfilter
+        tanggal pembuatan histori dalam zona Asia/Jakarta, termasuk kedua batas.
+        backup_source dan safety_backup dimuat dari histori backup; performed_by
+        menggunakan snapshot nama pelaku saat restore diajukan.
       x-auth-required: true
       x-required-role: super-admin
       x-required-permission: restores-access
       parameters:
         - name: page
           in: query
+          description: Nomor halaman.
           schema: { type: integer, minimum: 1, default: 1 }
         - name: per_page
           in: query
+          description: Jumlah histori per halaman.
           schema: { type: integer, minimum: 1, maximum: 100, default: 15 }
         - name: status
           in: query
+          description: Filter status restore.
           schema: { type: string, enum: [pending, processing, success, failed] }
         - name: backup_history_id
           in: query
+          description: Filter berdasarkan ID backup sumber.
           schema: { type: integer, minimum: 1 }
         - name: start_date
           in: query
+          description: Tanggal awal created_at dalam zona Asia/Jakarta (inklusif).
           schema: { type: string, format: date }
         - name: end_date
           in: query
+          description: Tanggal akhir created_at dalam zona Asia/Jakarta (inklusif; harus setelah atau sama dengan start_date).
           schema: { type: string, format: date }
       responses:
         "200":
@@ -1015,9 +1026,80 @@ paths:
                     items: { $ref: "#/components/schemas/RestoreHistory" }
                   links: { type: object }
                   meta: { type: object }
-        "401": { description: Belum terautentikasi. }
-        "403": { description: Bukan Super Admin atau tidak memiliki permission restores-access. }
-        "422": { description: Filter atau pagination tidak valid. }
+              example:
+                data:
+                  - id: 12
+                    backup_history_id: 7
+                    safety_backup_history_id: null
+                    backup_source:
+                      id: 7
+                      type: manual
+                      status: success
+                      performed_by: { id: 1, name: Admin }
+                      file_name: backup-7.zip
+                      file_size: 2048
+                      file_available: true
+                      started_at: "2026-11-27T01:00:00.000000Z"
+                      finished_at: "2026-11-27T01:01:00.000000Z"
+                      failure_message: null
+                      created_at: "2026-11-27T01:00:00.000000Z"
+                    safety_backup: null
+                    status: pending
+                    current_step: null
+                    performed_by: { id: 1, name: Admin }
+                    started_at: null
+                    finished_at: null
+                    failure_message: null
+                    rollback_status: null
+                    rollback_failure_message: null
+                    created_at: "2026-11-28T02:00:00.000000Z"
+                links:
+                  first: "http://localhost/api/v1/restores?page=1"
+                  last: "http://localhost/api/v1/restores?page=1"
+                  prev: null
+                  next: null
+                meta:
+                  current_page: 1
+                  from: 1
+                  last_page: 1
+                  links:
+                    - { url: null, label: "&laquo; Previous", active: false }
+                    - { url: "http://localhost/api/v1/restores?page=1", label: "1", active: true }
+                    - { url: null, label: "Next &raquo;", active: false }
+                  path: "http://localhost/api/v1/restores"
+                  per_page: 15
+                  to: 1
+                  total: 1
+        "401":
+          description: Belum terautentikasi.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BackupError" }
+              example: { message: "Unauthenticated." }
+        "403":
+          description: Bukan Super Admin atau tidak memiliki permission restores-access.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BackupError" }
+              example: { message: "Anda tidak memiliki izin untuk melakukan tindakan ini." }
+        "422":
+          description: Filter atau pagination tidak valid.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, errors]
+                properties:
+                  message: { type: string }
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items: { type: string }
+              example:
+                message: "The selected status is invalid."
+                errors:
+                  status: ["The selected status is invalid."]
     post:
       tags: [Backup & Restore]
       summary: Mengantrekan restore dari backup
@@ -2428,15 +2510,23 @@ components:
         id: { type: integer }
         backup_history_id: { type: integer }
         safety_backup_history_id: { type: [integer, "null"] }
-        backup_source: { $ref: "#/components/schemas/BackupHistory" }
+        backup_source:
+          description: Backup sumber pada respons GET; tidak disertakan pada respons POST saat relasi belum dimuat.
+          allOf:
+            - { $ref: "#/components/schemas/BackupHistory" }
         safety_backup:
+          description: Safety backup pada respons GET; null jika belum dibuat. Tidak disertakan pada respons POST saat relasi belum dimuat.
           oneOf:
             - { $ref: "#/components/schemas/BackupHistory" }
             - { type: "null" }
-        status: { type: string, enum: [pending, processing, success, failed] }
+        status:
+          type: string
+          enum: [pending, processing, success, failed]
+          description: Status proses restore.
         current_step:
           type: [string, "null"]
           enum: [validating_archive, preparing_restore, creating_safety_backup, restoring_database, restoring_minio, restoring_local_storage, verifying_restore, rolling_back, finalizing, null]
+          description: Tahap berjalan; null sebelum dimulai atau setelah selesai dengan aman.
         performed_by:
           type: [object, "null"]
           description: Identitas historis menggunakan snapshot nama pengguna.
@@ -2446,7 +2536,10 @@ components:
         started_at: { type: [string, "null"], format: date-time }
         finished_at: { type: [string, "null"], format: date-time }
         failure_message: { type: [string, "null"] }
-        rollback_status: { type: [string, "null"], enum: [processing, success, failed, null] }
+        rollback_status:
+          type: [string, "null"]
+          enum: [processing, success, failed, null]
+          description: Null jika rollback tidak dijalankan.
         rollback_failure_message: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
 

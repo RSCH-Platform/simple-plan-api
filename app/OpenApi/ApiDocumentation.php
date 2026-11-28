@@ -48,6 +48,8 @@ use OpenApi\Annotations as OA;
  *     @OA\Property(property="id", type="integer"),
  *     @OA\Property(property="backup_history_id", type="integer"),
  *     @OA\Property(property="safety_backup_history_id", type="integer", nullable=true),
+ *     @OA\Property(property="backup_source", type="object", description="Source backup details on list responses"),
+ *     @OA\Property(property="safety_backup", type="object", nullable=true, description="Safety backup details on list responses, or null before creation"),
  *     @OA\Property(property="status", type="string", enum={"pending","processing","success","failed"}),
  *     @OA\Property(property="current_step", type="string", nullable=true, enum={"validating_archive","preparing_restore","creating_safety_backup","restoring_database","restoring_minio","restoring_local_storage","verifying_restore","rolling_back","finalizing"}),
  *     @OA\Property(property="performed_by", type="object", nullable=true, description="Historical user identity from the stored name snapshot", @OA\Property(property="id", type="integer", nullable=true), @OA\Property(property="name", type="string")),
@@ -1818,6 +1820,29 @@ class ApiDocumentation
      * )
      */
     public function restoresStore(): void {}
+
+    /**
+     * @OA\Get(
+     *     path="/restores",
+     *     tags={"Backup & Restore"},
+     *     summary="List restore history (Super Admin)",
+     *     description="Requires restores-access permission. Results are ordered by newest creation time and ID. Date filters use the Asia/Jakarta timezone. User identity comes from the stored name snapshot.",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\Parameter(name="page", in="query", @OA\Schema(type="integer", minimum=1, default=1)),
+     *     @OA\Parameter(name="per_page", in="query", @OA\Schema(type="integer", minimum=1, maximum=100, default=15)),
+     *     @OA\Parameter(name="status", in="query", @OA\Schema(type="string", enum={"pending","processing","success","failed"})),
+     *     @OA\Parameter(name="backup_history_id", in="query", @OA\Schema(type="integer", minimum=1)),
+     *     @OA\Parameter(name="start_date", in="query", description="Inclusive creation date in Asia/Jakarta", @OA\Schema(type="string", format="date")),
+     *     @OA\Parameter(name="end_date", in="query", description="Inclusive creation date in Asia/Jakarta; must be on or after start_date", @OA\Schema(type="string", format="date")),
+     *
+     *     @OA\Response(response=200, description="Paginated restore history", @OA\JsonContent(required={"data","links","meta"}, @OA\Property(property="data", type="array", @OA\Items(ref="#/components/schemas/RestoreHistory")), @OA\Property(property="links", type="object"), @OA\Property(property="meta", type="object"))),
+     *     @OA\Response(response=401, description="Unauthenticated"),
+     *     @OA\Response(response=403, description="Super Admin and restores-access permission required"),
+     *     @OA\Response(response=422, description="Invalid filters or pagination")
+     * )
+     */
+    public function restoresIndex(): void {}
 
     /**
      * @OA\Get(
