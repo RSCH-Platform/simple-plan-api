@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\RestoreStep;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -25,10 +26,33 @@ class RestoreHistoryResource extends JsonResource
             ],
             'started_at' => $this->started_at,
             'finished_at' => $this->finished_at,
-            'failure_message' => $this->failure_message,
+            'failure_message' => $this->safeFailureMessage($this->failure_message),
             'rollback_status' => $this->rollback_status,
-            'rollback_failure_message' => $this->rollback_failure_message,
+            'rollback_failure_message' => $this->safeFailureMessage($this->rollback_failure_message, true),
             'created_at' => $this->created_at,
         ];
+    }
+
+    private function safeFailureMessage(?string $message, bool $rollback = false): ?string
+    {
+        if ($message === null) {
+            return null;
+        }
+
+        if ($rollback) {
+            return in_array($message, ['Rollback gagal.', 'Rollback gagal. Periksa log server.'], true)
+                ? $message : 'Rollback gagal. Periksa log server.';
+        }
+
+        $safe = [
+            'Restore gagal.',
+            'Gagal mengantrekan proses restore.',
+            'Worker restore terhenti. Periksa tahap terakhir dan log server.',
+        ];
+        foreach (RestoreStep::cases() as $step) {
+            $safe[] = "Restore gagal pada tahap {$step->value}. Periksa log server.";
+        }
+
+        return in_array($message, $safe, true) ? $message : 'Proses restore gagal. Periksa log server.';
     }
 }

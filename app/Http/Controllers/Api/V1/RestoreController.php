@@ -9,6 +9,7 @@ use App\Http\Resources\RestoreHistoryResource;
 use App\Services\RestoreService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -25,8 +26,10 @@ class RestoreController extends Controller
         );
     }
 
-    public function show(int $id): RestoreHistoryResource|JsonResponse
+    public function show(Request $request, int $id): RestoreHistoryResource|JsonResponse
     {
+        abort_unless($request->user()->hasRole('super-admin'), Response::HTTP_FORBIDDEN);
+
         try {
             return new RestoreHistoryResource($this->service->history($id));
         } catch (ModelNotFoundException) {
