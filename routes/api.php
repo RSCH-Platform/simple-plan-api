@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\V1\InventoryReportController;
 use App\Http\Controllers\Api\V1\MaintenanceReportController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\ProfileController;
+use App\Http\Controllers\Api\V1\RestoreController;
 use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\TicketController;
 use App\Http\Controllers\Api\V1\TicketEscalationController;
@@ -264,6 +265,17 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->middleware('permission:backups-download')
             ->whereNumber('id')
             ->name('backups.download-history');
+
+        Route::get('restores', [RestoreController::class, 'index'])
+            ->middleware('permission:restores-access')
+            ->name('restores.index');
+        Route::post('restores', [RestoreController::class, 'store'])
+            ->middleware('permission:restores-create')
+            ->name('restores.store');
+        Route::get('restores/{id}', [RestoreController::class, 'show'])
+            ->middleware('permission:restores-access')
+            ->whereNumber('id')
+            ->name('restores.show');
 
         Route::get('users/options', [UserController::class, 'options'])
             ->middleware('permission:users-create|users-update')

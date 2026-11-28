@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Spatie\Backup\Events\BackupManifestWasCreated;
+use Spatie\Backup\Events\BackupZipWasCreated;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -26,6 +27,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(BackupManifestWasCreated::class, [BackupArchiveStagingService::class, 'stage']);
+        Event::listen(BackupZipWasCreated::class, [BackupArchiveStagingService::class, 'verifyArchive']);
 
         ResetPassword::createUrlUsing(function (object $notifiable, string $token): string {
             $frontendUrl = rtrim((string) config('app.frontend_url'), '/');

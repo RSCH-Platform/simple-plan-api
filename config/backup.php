@@ -88,9 +88,7 @@ return [
              *
              * For a complete list of available customization options, see https://github.com/spatie/db-dumper
              */
-            'databases' => [
-                env('DB_CONNECTION', 'mysql'),
-            ],
+            'databases' => ['mysql_application', 'mysql_operational'],
         ],
 
         /*
@@ -117,7 +115,7 @@ return [
          * If 'database' (default), the dumped filename will contain the database name.
          * If 'connection', the dumped filename will contain the connection name.
          */
-        'database_dump_filename_base' => 'database',
+        'database_dump_filename_base' => 'connection',
 
         /*
          * The file extension used for the database dump files.
@@ -289,6 +287,8 @@ return [
     'log_channel' => null,
 
     'job_timeout' => (int) env('BACKUP_JOB_TIMEOUT', 3600),
+    'restore_job_timeout' => (int) env('RESTORE_JOB_TIMEOUT', 14400),
+    'restore_quiesce_timeout' => (int) env('RESTORE_QUIESCE_TIMEOUT', 120),
 
     /*
      * Here you can specify which backups should be monitored.

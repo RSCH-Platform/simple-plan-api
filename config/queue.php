@@ -49,7 +49,7 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => 'backups',
-            'retry_after' => (int) env('BACKUP_QUEUE_RETRY_AFTER', 3660),
+            'retry_after' => (int) env('BACKUP_QUEUE_RETRY_AFTER', 14700),
             'after_commit' => true,
         ],
 

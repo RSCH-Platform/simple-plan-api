@@ -11,7 +11,8 @@ return new class extends Migration
         Schema::create('backup_histories', function (Blueprint $table): void {
             $table->id();
             $table->string('type', 20);
-            $table->foreignId('performed_by_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->unsignedBigInteger('performed_by_id')->nullable()->index();
+            $table->string('performed_by_name')->nullable();
             $table->string('status', 20)->default('pending');
             $table->string('file_name')->nullable();
             $table->string('disk', 50)->nullable();

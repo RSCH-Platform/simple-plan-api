@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\BackupType;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -14,11 +15,11 @@ class BackupHistoryResource extends JsonResource
             'id' => $this->id,
             'type' => $this->type,
             'status' => $this->status,
-            'performed_by' => $this->type === 'automatic'
+            'performed_by' => $this->type === BackupType::Automatic->value
                 ? ['id' => null, 'name' => 'Sistem']
-                : $this->whenLoaded('performedBy', fn (): ?array => $this->performedBy === null ? null : [
-                    'id' => $this->performedBy->id,
-                    'name' => $this->performedBy->name,
+                : ($this->performed_by_name === null ? null : [
+                    'id' => $this->performed_by_id,
+                    'name' => $this->performed_by_name,
                 ]),
             'file_name' => $this->file_name,
             'file_size' => $this->file_size,
