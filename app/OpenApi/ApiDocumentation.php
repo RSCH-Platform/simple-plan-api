@@ -31,6 +31,7 @@ use OpenApi\Annotations as OA;
  * @OA\Tag(name="Roles", description="Role and permission management")
  * @OA\Tag(name="Units", description="Unit management")
  * @OA\Tag(name="Backups", description="MySQL and MinIO backup management")
+ * @OA\Tag(name="Backup & Restore", description="Restore requests from backup archives")
  * @OA\Tag(name="Example Live", description="Market proxy and background task demo")
  * @OA\Tag(name="Impersonation", description="Sanctum token impersonation")
  * @OA\Tag(name="Notifications", description="Notification and activity summary")
@@ -39,6 +40,24 @@ use OpenApi\Annotations as OA;
  * @OA\Tag(name="Helpdesk", description="Helpdesk TIK and Sarpras tickets")
  * @OA\Tag(name="Reports", description="Statistik dan laporan")
  * @OA\Tag(name="Design Graphic", description="Graphic design requests and workflow")
+ *
+ * @OA\Schema(
+ *     schema="RestoreHistory",
+ *     type="object",
+ *     required={"id","backup_history_id","safety_backup_history_id","status","current_step","performed_by","started_at","finished_at","failure_message","rollback_status","rollback_failure_message","created_at"},
+ *     @OA\Property(property="id", type="integer"),
+ *     @OA\Property(property="backup_history_id", type="integer"),
+ *     @OA\Property(property="safety_backup_history_id", type="integer", nullable=true),
+ *     @OA\Property(property="status", type="string", enum={"pending","processing","success","failed"}),
+ *     @OA\Property(property="current_step", type="string", nullable=true, enum={"validating_archive","preparing_restore","creating_safety_backup","restoring_database","restoring_minio","restoring_local_storage","verifying_restore","rolling_back","finalizing"}),
+ *     @OA\Property(property="performed_by", type="object", nullable=true, description="Historical user identity from the stored name snapshot", @OA\Property(property="id", type="integer", nullable=true), @OA\Property(property="name", type="string")),
+ *     @OA\Property(property="started_at", type="string", format="date-time", nullable=true),
+ *     @OA\Property(property="finished_at", type="string", format="date-time", nullable=true),
+ *     @OA\Property(property="failure_message", type="string", nullable=true),
+ *     @OA\Property(property="rollback_status", type="string", nullable=true, enum={"processing","success","failed"}),
+ *     @OA\Property(property="rollback_failure_message", type="string", nullable=true),
+ *     @OA\Property(property="created_at", type="string", format="date-time")
+ * )
  *
  * @OA\Schema(
  *     schema="DashboardResponse",
@@ -1778,6 +1797,27 @@ class ApiDocumentation
      * )
      */
     public function backupsStore(): void {}
+
+    /**
+     * @OA\Post(
+     *     path="/restores",
+     *     tags={"Backup & Restore"},
+     *     summary="Queue a restore from a backup archive (Super Admin)",
+     *     description="Requires restores-create permission. The archive must use a supported restore format and match the current migrations. Restore runs on the backups queue. Active operations or an unsafe recovery state cause a conflict.",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\RequestBody(required=true, @OA\JsonContent(required={"backup_history_id","confirmation"}, @OA\Property(property="backup_history_id", type="integer", minimum=1), @OA\Property(property="confirmation", type="string", enum={"RESTORE"}))),
+     *
+     *     @OA\Response(response=202, description="Restore queued", @OA\JsonContent(required={"message","data"}, @OA\Property(property="message", type="string", example="Restore berhasil dimasukkan ke antrean."), @OA\Property(property="data", ref="#/components/schemas/RestoreHistory"))),
+     *     @OA\Response(response=401, description="Unauthenticated"),
+     *     @OA\Response(response=403, description="Super Admin and restores-create permission required"),
+     *     @OA\Response(response=404, description="Backup history or archive not found"),
+     *     @OA\Response(response=409, description="Invalid source backup, active operation, or unsafe recovery state"),
+     *     @OA\Response(response=422, description="Invalid input or confirmation is not RESTORE"),
+     *     @OA\Response(response=500, description="Failed to queue restore")
+     * )
+     */
+    public function restoresStore(): void {}
 
     /**
      * @OA\Get(
