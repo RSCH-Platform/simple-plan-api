@@ -4,6 +4,7 @@ use App\Jobs\RunBackup;
 use App\Models\BackupHistory;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -70,6 +71,12 @@ test('backup baru ditolak ketika backup lain masih menunggu atau berjalan', func
         'type' => 'automatic',
         'status' => $status,
     ]);
+
+    expect(Cache::lock('backup:run', 1)->get())->toBeTrue();
+    $this->travel(2)->seconds();
+    $expiredLock = Cache::lock('backup:run', 1);
+    expect($expiredLock->get())->toBeTrue();
+    $expiredLock->release();
 
     $this->postJson('/api/v1/backups')
         ->assertConflict()
