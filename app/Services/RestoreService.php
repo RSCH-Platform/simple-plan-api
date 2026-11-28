@@ -6,7 +6,9 @@ use App\Enums\RestoreStatus;
 use App\Jobs\RunRestore;
 use App\Models\BackupHistory;
 use App\Models\RestoreHistory;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
@@ -19,6 +21,27 @@ class RestoreService
         private readonly BackupService $backups,
         private readonly RestoreArchiveService $archives
     ) {}
+
+    /** @param array<string, mixed> $filters */
+    public function histories(array $filters, int $perPage): LengthAwarePaginator
+    {
+        $from = isset($filters['start_date'])
+            ? CarbonImmutable::parse($filters['start_date'], 'Asia/Jakarta')->startOfDay()->utc()
+            : null;
+        $to = isset($filters['end_date'])
+            ? CarbonImmutable::parse($filters['end_date'], 'Asia/Jakarta')->addDay()->startOfDay()->utc()
+            : null;
+
+        return RestoreHistory::query()
+            ->with(['backupHistory', 'safetyBackupHistory'])
+            ->when(isset($filters['status']), fn ($query) => $query->where('status', $filters['status']))
+            ->when(isset($filters['backup_history_id']), fn ($query) => $query->where('backup_history_id', $filters['backup_history_id']))
+            ->when($from, fn ($query) => $query->where('created_at', '>=', $from))
+            ->when($to, fn ($query) => $query->where('created_at', '<', $to))
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate($perPage);
+    }
 
     public function create(int $backupHistoryId, int $performedById, string $performedByName): ?RestoreHistory
     {

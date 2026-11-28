@@ -14,6 +14,9 @@ class RestoreHistoryResource extends JsonResource
             'id' => $this->id,
             'backup_history_id' => $this->backup_history_id,
             'safety_backup_history_id' => $this->safety_backup_history_id,
+            'backup_source' => $this->whenLoaded('backupHistory', fn () => new BackupHistoryResource($this->backupHistory)),
+            'safety_backup' => $this->whenLoaded('safetyBackupHistory', fn () => $this->safetyBackupHistory
+                ? new BackupHistoryResource($this->safetyBackupHistory) : null),
             'status' => $this->status,
             'current_step' => $this->current_step,
             'performed_by' => $this->performed_by_name === null ? null : [

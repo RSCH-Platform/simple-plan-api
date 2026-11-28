@@ -247,9 +247,6 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('backups', [BackupController::class, 'store'])
             ->middleware('permission:backups-create')
             ->name('backups.store');
-        Route::post('restores', [RestoreController::class, 'store'])
-            ->middleware('permission:restores-create')
-            ->name('restores.store');
         Route::get('backup-settings', [BackupSettingController::class, 'show'])
             ->middleware('permission:backups-schedule')
             ->name('backup-settings.show');
@@ -268,6 +265,13 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->middleware('permission:backups-download')
             ->whereNumber('id')
             ->name('backups.download-history');
+
+        Route::get('restores', [RestoreController::class, 'index'])
+            ->middleware('permission:restores-access')
+            ->name('restores.index');
+        Route::post('restores', [RestoreController::class, 'store'])
+            ->middleware('permission:restores-create')
+            ->name('restores.store');
 
         Route::get('users/options', [UserController::class, 'options'])
             ->middleware('permission:users-create|users-update')

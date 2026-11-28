@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CreateRestoreRequest;
+use App\Http\Requests\ListRestoresRequest;
 use App\Http\Resources\RestoreHistoryResource;
 use App\Services\RestoreService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
@@ -15,6 +17,13 @@ use Throwable;
 class RestoreController extends Controller
 {
     public function __construct(private readonly RestoreService $service) {}
+
+    public function index(ListRestoresRequest $request): AnonymousResourceCollection
+    {
+        return RestoreHistoryResource::collection(
+            $this->service->histories($request->validated(), $request->integer('per_page', 15))
+        );
+    }
 
     public function store(CreateRestoreRequest $request): JsonResponse
     {
