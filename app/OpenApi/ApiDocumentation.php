@@ -45,6 +45,7 @@ use OpenApi\Annotations as OA;
  *     schema="RestoreHistory",
  *     type="object",
  *     required={"id","backup_history_id","safety_backup_history_id","status","current_step","performed_by","started_at","finished_at","failure_message","rollback_status","rollback_failure_message","created_at"},
+ *
  *     @OA\Property(property="id", type="integer"),
  *     @OA\Property(property="backup_history_id", type="integer"),
  *     @OA\Property(property="safety_backup_history_id", type="integer", nullable=true),

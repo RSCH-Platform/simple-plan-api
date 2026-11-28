@@ -28,5 +28,4 @@ class BackupHistory extends Model
             'finished_at' => 'datetime',
         ];
     }
-
 }
