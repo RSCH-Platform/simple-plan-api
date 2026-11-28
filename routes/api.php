@@ -95,11 +95,19 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::apiResource('assets', AssetController::class);
         Route::post('assets/{asset}', [AssetController::class, 'update'])->name('assets.update.post');
 
-        // Master Data Inventaris: Role internal (Super Admin, Manajemen, Petugas TIK, Petugas Sarpras, Koordinator Sarpras), blokir User
+        // Daftar dan detail master data tersedia bagi user login sesuai AssetPolicy.
+        Route::get('asset-classifications', [AssetClassificationController::class, 'index'])->name('asset-classifications.index');
+        Route::get('asset-classifications/{asset_classification}', [AssetClassificationController::class, 'show'])->name('asset-classifications.show');
+        Route::get('asset-locations', [AssetLocationController::class, 'index'])->name('asset-locations.index');
+        Route::get('asset-locations/{asset_location}', [AssetLocationController::class, 'show'])->name('asset-locations.show');
+        Route::get('asset-items', [AssetItemController::class, 'index'])->name('asset-items.index');
+        Route::get('asset-items/{asset_item}', [AssetItemController::class, 'show'])->name('asset-items.show');
+
+        // Perubahan master data tetap dibatasi untuk role internal.
         Route::middleware('role:super_admin|super-admin|manajemen|management|petugas_tik|petugas-tik|petugas_sarpras|petugas-sarpras|koordinator_sarpras|koordinator-sarpras')->group(function (): void {
-            Route::apiResource('asset-classifications', AssetClassificationController::class)->except(['destroy']);
-            Route::apiResource('asset-locations', AssetLocationController::class)->except(['destroy']);
-            Route::apiResource('asset-items', AssetItemController::class)->except(['destroy']);
+            Route::apiResource('asset-classifications', AssetClassificationController::class)->only(['store', 'update']);
+            Route::apiResource('asset-locations', AssetLocationController::class)->only(['store', 'update']);
+            Route::apiResource('asset-items', AssetItemController::class)->only(['store', 'update']);
         });
 
         Route::get('/assets/{asset}/qr', [AssetQrCodeController::class, 'show'])

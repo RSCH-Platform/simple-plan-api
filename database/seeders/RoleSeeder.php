@@ -13,6 +13,13 @@ class RoleSeeder extends Seeder
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
+        $commonRequestPermissions = [
+            'tickets-access',
+            'tickets-create',
+            'design-requests-create',
+            'design-requests-read',
+        ];
+
         $designRequestPermissions = [
             'design-requests-create',
             'design-requests-read',
@@ -75,6 +82,7 @@ class RoleSeeder extends Seeder
         }
 
         foreach (Role::where('name', '!=', 'super-admin')->get() as $role) {
+            $role->givePermissionTo($commonRequestPermissions);
             $role->revokePermissionTo(['restores-access', 'restores-create']);
         }
 

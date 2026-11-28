@@ -56,22 +56,28 @@ function createInventoryAuthTestAsset(string $classificationName, string $detail
     ]);
 }
 
-test('role user mendapat 403 Forbidden saat mengakses endpoint Master Data Inventaris', function (): void {
+test('role user dapat melihat master data inventaris tetapi tidak dapat mengubahnya', function (): void {
     $user = User::factory()->create();
     $user->assignRole('user');
+    $classification = AssetClassification::factory()->create();
+    $location = AssetLocation::factory()->create();
+    $item = AssetItem::factory()->create(['asset_classification_id' => $classification->id]);
 
     Sanctum::actingAs($user);
 
     // Kategori / Klasifikasi
-    $this->getJson('/api/v1/asset-classifications')->assertForbidden();
+    $this->getJson('/api/v1/asset-classifications')->assertOk();
+    $this->getJson("/api/v1/asset-classifications/{$classification->id}")->assertOk();
     $this->postJson('/api/v1/asset-classifications', ['name' => 'Kategori Baru'])->assertForbidden();
 
     // Lokasi
-    $this->getJson('/api/v1/asset-locations')->assertForbidden();
+    $this->getJson('/api/v1/asset-locations')->assertOk();
+    $this->getJson("/api/v1/asset-locations/{$location->id}")->assertOk();
     $this->postJson('/api/v1/asset-locations', ['name' => 'Lokasi Baru'])->assertForbidden();
 
     // Master Barang / Item
-    $this->getJson('/api/v1/asset-items')->assertForbidden();
+    $this->getJson('/api/v1/asset-items')->assertOk();
+    $this->getJson("/api/v1/asset-items/{$item->id}")->assertOk();
     $this->postJson('/api/v1/asset-items', ['name' => 'Barang Baru', 'asset_classification_id' => 1])->assertForbidden();
 });
 

@@ -18,7 +18,7 @@ Fondasi Master Data modul inventaris yang mencakup enum berbahasa Indonesia, dat
 
 ## Authorization
 - **Read & Write**: `super-admin`, `koordinator-sarpras`, `petugas-tik`, `petugas-sarpras`.
-- **Read-Only**: `manajemen`.
+- **Read-Only**: `manajemen`, `user`.
 
 ## Routes
 ```text
