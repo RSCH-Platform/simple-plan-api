@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\V1\InventoryReportController;
 use App\Http\Controllers\Api\V1\MaintenanceReportController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\ProfileController;
+use App\Http\Controllers\Api\V1\RestoreController;
 use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\TicketController;
 use App\Http\Controllers\Api\V1\TicketEscalationController;
@@ -246,6 +247,9 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('backups', [BackupController::class, 'store'])
             ->middleware('permission:backups-create')
             ->name('backups.store');
+        Route::post('restores', [RestoreController::class, 'store'])
+            ->middleware('permission:restores-create')
+            ->name('restores.store');
         Route::get('backup-settings', [BackupSettingController::class, 'show'])
             ->middleware('permission:backups-schedule')
             ->name('backup-settings.show');

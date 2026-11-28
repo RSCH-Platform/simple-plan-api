@@ -52,21 +52,35 @@ class BackupService
 
     public function deleteArchive(int $id): void
     {
-        $history = BackupHistory::findOrFail($id);
+        try {
+            Cache::lock('backup:enqueue', 120)->block(5, function () use ($id): void {
+                $history = BackupHistory::findOrFail($id);
 
-        abort_unless($history->status === 'success', 409, 'Backup belum berhasil.');
+                abort_unless($history->status === 'success', 409, 'Backup belum berhasil.');
+                abort_unless(! RestoreHistory::query()
+                    ->where(fn ($query) => $query->where('backup_history_id', $id)
+                        ->orWhere('safety_backup_history_id', $id))
+                    ->where(fn ($query) => $query
+                        ->whereIn('status', [RestoreStatus::Pending->value, RestoreStatus::Processing->value])
+                        ->orWhereNotNull('current_step')
+                        ->orWhereIn('rollback_status', [RestoreRollbackStatus::Processing->value, RestoreRollbackStatus::Failed->value]))
+                    ->exists(), 409, 'Arsip digunakan oleh proses restore.');
 
-        if (! filled($history->object_key)) {
-            return;
+                if (! filled($history->object_key)) {
+                    return;
+                }
+
+                abort_unless($history->disk === 'backup', 404, 'File backup tidak ditemukan.');
+
+                if (! Storage::disk('backup')->delete($history->object_key)) {
+                    throw new RuntimeException('Gagal menghapus arsip backup dari storage.');
+                }
+
+                $history->update(['disk' => null, 'object_key' => null]);
+            });
+        } catch (LockTimeoutException) {
+            abort(409, 'Operasi backup atau restore sedang dipersiapkan.');
         }
-
-        abort_unless($history->disk === 'backup', 404, 'File backup tidak ditemukan.');
-
-        if (! Storage::disk('backup')->delete($history->object_key)) {
-            throw new RuntimeException('Gagal menghapus arsip backup dari storage.');
-        }
-
-        $history->update(['disk' => null, 'object_key' => null]);
     }
 
     public function create(int $performedById, string $performedByName): ?BackupHistory

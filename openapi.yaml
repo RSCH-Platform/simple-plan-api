@@ -31,6 +31,8 @@ tags:
     description: Pengelolaan dan pencarian user
   - name: Backups
     description: Backup MySQL dan file aplikasi di MinIO
+  - name: Backup & Restore
+    description: Pengajuan pemulihan dari arsip backup
 
 paths:
   /dashboard:
@@ -892,6 +894,47 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BackupError" }
         "500": { description: Gagal memasukkan backup ke antrean. }
+
+  /restores:
+    post:
+      tags: [Backup & Restore]
+      summary: Mengantrekan restore dari backup
+      operationId: createRestore
+      description: |
+        Hanya Super Admin dengan permission restores-create. Arsip harus tersedia,
+        menggunakan format restore yang didukung, dan kompatibel dengan migration
+        yang telah dijalankan. Permintaan ditolak selama backup, restore, rollback,
+        atau kondisi pemulihan yang belum aman. Proses dijalankan pada queue backups.
+      x-auth-required: true
+      x-required-role: super-admin
+      x-required-permission: restores-create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [backup_history_id, confirmation]
+              properties:
+                backup_history_id: { type: integer, minimum: 1 }
+                confirmation: { type: string, enum: [RESTORE] }
+      responses:
+        "202":
+          description: Restore berhasil dimasukkan ke antrean.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, data]
+                properties:
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/RestoreHistory" }
+        "401": { description: Belum terautentikasi. }
+        "403": { description: Bukan Super Admin atau tidak memiliki permission restores-create. }
+        "404": { description: Histori atau arsip backup tidak ditemukan. }
+        "409": { description: "Backup sumber tidak valid, operasi lain aktif, atau pemulihan belum aman." }
+        "422": { description: Input tidak valid atau confirmation bukan RESTORE. }
+        "500": { description: Gagal memasukkan restore ke antrean. }
 
   /backups/{id}:
     get:
@@ -2332,6 +2375,30 @@ components:
         started_at: { type: [string, "null"], format: date-time }
         finished_at: { type: [string, "null"], format: date-time }
         failure_message: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+
+    RestoreHistory:
+      type: object
+      required: [id, backup_history_id, safety_backup_history_id, status, current_step, performed_by, started_at, finished_at, failure_message, rollback_status, rollback_failure_message, created_at]
+      properties:
+        id: { type: integer }
+        backup_history_id: { type: integer }
+        safety_backup_history_id: { type: [integer, "null"] }
+        status: { type: string, enum: [pending, processing, success, failed] }
+        current_step:
+          type: [string, "null"]
+          enum: [validating_archive, preparing_restore, creating_safety_backup, restoring_database, restoring_minio, restoring_local_storage, verifying_restore, rolling_back, finalizing, null]
+        performed_by:
+          type: [object, "null"]
+          description: Identitas historis menggunakan snapshot nama pengguna.
+          properties:
+            id: { type: [integer, "null"] }
+            name: { type: string }
+        started_at: { type: [string, "null"], format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+        failure_message: { type: [string, "null"] }
+        rollback_status: { type: [string, "null"], enum: [processing, success, failed, null] }
+        rollback_failure_message: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
 
     BackupError:
