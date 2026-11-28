@@ -74,6 +74,10 @@ class RoleSeeder extends Seeder
             ));
         }
 
+        foreach (Role::where('name', '!=', 'super-admin')->get() as $role) {
+            $role->revokePermissionTo(['restores-access', 'restores-create']);
+        }
+
         Role::firstOrCreate([
             'name' => 'super-admin',
             'guard_name' => 'web',

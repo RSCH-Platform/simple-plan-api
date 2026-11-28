@@ -39,5 +39,8 @@ class DomainPermissionSeeder extends Seeder
             $create($report.'-reports-read');
             $create($report.'-reports-export');
         }
+
+        $create('restores-access');
+        $create('restores-create');
     }
 }

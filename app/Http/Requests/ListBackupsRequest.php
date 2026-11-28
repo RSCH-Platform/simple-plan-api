@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\BackupType;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -15,7 +16,7 @@ class ListBackupsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'type' => ['sometimes', Rule::in(['manual', 'automatic'])],
+            'type' => ['sometimes', Rule::enum(BackupType::class)],
             'status' => ['sometimes', Rule::in(['pending', 'processing', 'success', 'failed'])],
             'date_from' => ['sometimes', 'date_format:Y-m-d'],
             'date_to' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:date_from'],

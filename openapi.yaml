@@ -823,7 +823,7 @@ paths:
       tags: [Backups]
       summary: Menampilkan histori backup
       operationId: listBackups
-      description: Histori manual dan otomatis, termasuk proses yang gagal, dari yang terbaru.
+      description: Histori manual, otomatis, dan safety, termasuk proses yang gagal, dari yang terbaru.
       x-auth-required: true
       x-required-permission: backups-access
       parameters:
@@ -835,7 +835,7 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 100, default: 15 }
         - name: type
           in: query
-          schema: { type: string, enum: [manual, automatic] }
+          schema: { type: string, enum: [manual, automatic, safety] }
         - name: status
           in: query
           schema: { type: string, enum: [pending, processing, success, failed] }
@@ -2313,11 +2313,11 @@ components:
         ]
       properties:
         id: { type: integer }
-        type: { type: string, enum: [manual, automatic] }
+        type: { type: string, enum: [manual, automatic, safety] }
         status: { type: string, enum: [pending, processing, success, failed] }
         performed_by:
           type: [object, "null"]
-          description: Backup otomatis menggunakan nama Sistem dengan id null.
+          description: Backup otomatis menggunakan nama Sistem dengan id null; backup manual dan safety menggunakan snapshot nama pelaku bila tersedia.
           properties:
             id: { type: [integer, "null"] }
             name: { type: string }

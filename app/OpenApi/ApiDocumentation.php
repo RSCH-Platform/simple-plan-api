@@ -1753,7 +1753,7 @@ class ApiDocumentation
      *
      *     @OA\Parameter(name="page", in="query", @OA\Schema(type="integer", minimum=1)),
      *     @OA\Parameter(name="per_page", in="query", @OA\Schema(type="integer", minimum=1, maximum=100)),
-     *     @OA\Parameter(name="type", in="query", @OA\Schema(type="string", enum={"manual","automatic"})),
+     *     @OA\Parameter(name="type", in="query", @OA\Schema(type="string", enum={"manual","automatic","safety"})),
      *     @OA\Parameter(name="status", in="query", @OA\Schema(type="string", enum={"pending","processing","success","failed"})),
      *     @OA\Parameter(name="date_from", in="query", @OA\Schema(type="string", format="date")),
      *     @OA\Parameter(name="date_to", in="query", @OA\Schema(type="string", format="date")),

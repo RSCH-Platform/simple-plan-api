@@ -31,7 +31,7 @@ class BackupController extends Controller
     public function store(Request $request): JsonResponse
     {
         try {
-            $history = $this->service->create((int) $request->user()->getAuthIdentifier());
+            $history = $this->service->create((int) $request->user()->getAuthIdentifier(), $request->user()->name);
         } catch (Throwable) {
             return response()->json([
                 'message' => 'Gagal memasukkan backup ke antrean.',
@@ -46,7 +46,7 @@ class BackupController extends Controller
 
         return response()->json([
             'message' => 'Backup berhasil dimasukkan ke antrean.',
-            'data' => new BackupHistoryResource($history->load('performedBy:id,name')),
+            'data' => new BackupHistoryResource($history),
         ], Response::HTTP_ACCEPTED);
     }
 

@@ -3,13 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class BackupHistory extends Model
 {
     protected $fillable = [
         'type',
         'performed_by_id',
+        'performed_by_name',
         'status',
         'file_name',
         'disk',
@@ -29,8 +29,4 @@ class BackupHistory extends Model
         ];
     }
 
-    public function performedBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'performed_by_id');
-    }
 }

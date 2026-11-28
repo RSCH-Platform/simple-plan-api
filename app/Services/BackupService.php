@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\BackupType;
 use App\Jobs\RunBackup;
 use App\Models\BackupHistory;
 use Carbon\CarbonImmutable;
@@ -26,7 +27,6 @@ class BackupService
             : null;
 
         return BackupHistory::query()
-            ->with('performedBy:id,name')
             ->when(isset($filters['type']), fn ($query) => $query->where('type', $filters['type']))
             ->when(isset($filters['status']), fn ($query) => $query->where('status', $filters['status']))
             ->when($from, fn ($query) => $query->where('created_at', '>=', $from))
@@ -66,20 +66,20 @@ class BackupService
         $history->update(['disk' => null, 'object_key' => null]);
     }
 
-    public function create(int $performedById): ?BackupHistory
+    public function create(int $performedById, string $performedByName): ?BackupHistory
     {
-        return $this->enqueue('manual', $performedById);
+        return $this->enqueue(BackupType::Manual->value, $performedById, $performedByName);
     }
 
     public function createAutomatic(): ?BackupHistory
     {
-        return $this->enqueue('automatic', null);
+        return $this->enqueue(BackupType::Automatic->value, null, null);
     }
 
-    private function enqueue(string $type, ?int $performedById): ?BackupHistory
+    private function enqueue(string $type, ?int $performedById, ?string $performedByName): ?BackupHistory
     {
         try {
-            return Cache::lock('backup:enqueue', 120)->block(5, function () use ($type, $performedById): ?BackupHistory {
+            return Cache::lock('backup:enqueue', 120)->block(5, function () use ($type, $performedById, $performedByName): ?BackupHistory {
                 if (BackupHistory::whereIn('status', ['pending', 'processing'])->exists()) {
                     return null;
                 }
@@ -93,6 +93,7 @@ class BackupService
                 $history = BackupHistory::create([
                     'type' => $type,
                     'performed_by_id' => $performedById,
+                    'performed_by_name' => $performedByName,
                     'status' => 'pending',
                 ]);
 
@@ -119,6 +120,6 @@ class BackupService
 
     public function history(int $id): BackupHistory
     {
-        return BackupHistory::with('performedBy:id,name')->findOrFail($id);
+        return BackupHistory::findOrFail($id);
     }
 }
