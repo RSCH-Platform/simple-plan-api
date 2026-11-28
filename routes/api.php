@@ -272,6 +272,10 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('restores', [RestoreController::class, 'store'])
             ->middleware('permission:restores-create')
             ->name('restores.store');
+        Route::get('restores/{id}', [RestoreController::class, 'show'])
+            ->middleware('permission:restores-access')
+            ->whereNumber('id')
+            ->name('restores.show');
 
         Route::get('users/options', [UserController::class, 'options'])
             ->middleware('permission:users-create|users-update')

@@ -25,6 +25,15 @@ class RestoreController extends Controller
         );
     }
 
+    public function show(int $id): RestoreHistoryResource|JsonResponse
+    {
+        try {
+            return new RestoreHistoryResource($this->service->history($id));
+        } catch (ModelNotFoundException) {
+            return response()->json(['message' => 'Resource not found.'], Response::HTTP_NOT_FOUND);
+        }
+    }
+
     public function store(CreateRestoreRequest $request): JsonResponse
     {
         try {

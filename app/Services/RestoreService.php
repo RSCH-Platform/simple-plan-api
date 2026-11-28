@@ -43,6 +43,11 @@ class RestoreService
             ->paginate($perPage);
     }
 
+    public function history(int $id): RestoreHistory
+    {
+        return RestoreHistory::with(['backupHistory', 'safetyBackupHistory'])->findOrFail($id);
+    }
+
     public function create(int $backupHistoryId, int $performedById, string $performedByName): ?RestoreHistory
     {
         $backup = BackupHistory::findOrFail($backupHistoryId);
