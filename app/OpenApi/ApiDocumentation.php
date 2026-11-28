@@ -1846,6 +1846,24 @@ class ApiDocumentation
 
     /**
      * @OA\Get(
+     *     path="/restores/{id}",
+     *     tags={"Backup & Restore"},
+     *     summary="Get restore status and details (Super Admin)",
+     *     description="Requires restores-access permission. This endpoint remains reachable during maintenance mode for polling; Sanctum authentication and Super Admin authorization still apply. User identity comes from the stored name snapshot.",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer", minimum=1)),
+     *
+     *     @OA\Response(response=200, description="Restore history with source and safety backup details", @OA\JsonContent(required={"data"}, @OA\Property(property="data", ref="#/components/schemas/RestoreHistory"))),
+     *     @OA\Response(response=401, description="Unauthenticated"),
+     *     @OA\Response(response=403, description="Super Admin and restores-access permission required"),
+     *     @OA\Response(response=404, description="Restore history not found")
+     * )
+     */
+    public function restoresShow(): void {}
+
+    /**
+     * @OA\Get(
      *     path="/backups/{id}",
      *     tags={"Backups"},
      *     summary="Get backup status and details",
