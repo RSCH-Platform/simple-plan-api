@@ -44,7 +44,7 @@ class RunBackup implements ShouldQueue
                 throw new RuntimeException('Proses backup atau restore lain sedang berjalan.');
             }
 
-            if ($backups->hasBlockingRestore()) {
+            if (app()->isDownForMaintenance() || $backups->hasBlockingRestore()) {
                 throw new RuntimeException('Proses restore belum aman untuk backup.');
             }
 

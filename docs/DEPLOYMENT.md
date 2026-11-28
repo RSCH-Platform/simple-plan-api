@@ -214,7 +214,7 @@ container terpisah:
 
 ```bash
 ./vendor/bin/sail artisan schedule:work
-./vendor/bin/sail artisan queue:work backup --queue=backups --timeout=3600 --tries=1
+./vendor/bin/sail artisan queue:work backup --queue=backups --timeout=14400 --tries=1
 ```
 
 Di production, kelola scheduler dan worker dengan process manager agar keduanya
@@ -263,7 +263,9 @@ BACKUP_AWS_BUCKET=simple-plan-backups
 # Opsional: simpan password di environment jika arsip perlu dienkripsi.
 # BACKUP_ARCHIVE_PASSWORD=
 # BACKUP_JOB_TIMEOUT=3600
-# BACKUP_QUEUE_RETRY_AFTER=3660
+# RESTORE_JOB_TIMEOUT=14400
+# RESTORE_QUIESCE_TIMEOUT=120
+# BACKUP_QUEUE_RETRY_AFTER=14700
 ```
 
 Disk `backup` memakai `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
@@ -302,18 +304,27 @@ mewakili satu titik waktu yang sama.
 Jalankan worker queue khusus backup, misalnya:
 
 ```bash
-php artisan queue:work backup --queue=backups --timeout=3600 --tries=1
+php artisan queue:work backup --queue=backups --timeout=14400 --tries=1
 ```
 
-`BACKUP_QUEUE_RETRY_AFTER` harus lebih besar daripada `BACKUP_JOB_TIMEOUT` dan
-timeout worker. Nilai defaultnya masing-masing 3660 dan 3600 detik. Pada Sail,
-jalankan worker sebagai proses/container terpisah dari web server. Scheduler
+`BACKUP_QUEUE_RETRY_AFTER` harus lebih besar daripada `RESTORE_JOB_TIMEOUT`
+ditambah 120 detik. Nilai defaultnya 14700 dan 14400 detik; backup biasa tetap
+memiliki timeout 3600 detik. Jangan jalankan worker dengan `--force` saat
+restore. Pada Sail, jalankan worker sebagai proses/container terpisah dari web
+server. Scheduler
 membaca `backup_settings` setiap menit dalam zona Asia/Jakarta; perubahan melalui
 `PUT /api/v1/backup-settings` berlaku pada menit berikutnya tanpa deploy ulang.
 Frekuensi mingguan menggunakan hari 1=Senin sampai 7=Minggu; tanggal bulanan
 dibatasi 1–28. Backup otomatis memakai antrean dan histori yang sama dengan backup
-manual. Gunakan cache bersama seperti `CACHE_STORE=database` atau Redis agar
-penanda jadwal dan lock backup berlaku untuk semua scheduler dan worker.
+manual. Gunakan `CACHE_STORE=database`, `SESSION_DRIVER=database`, dan queue
+database agar lock serta jeda antrean berlaku untuk semua worker.
+RunRestore mengaktifkan maintenance mode, menghentikan antrean sementara, dan
+menunggu job aktif selesai sebelum backup safety. Sebelum menjalankannya,
+hentikan scheduler dan tunggu tugas terjadwal yang sedang berjalan selesai;
+hentikan juga penerimaan request tulis dan
+tunggu request HTTP yang sudah berjalan selesai; maintenance mode tidak
+membatalkan request tersebut. Jika rollback gagal atau worker terhenti, biarkan
+maintenance mode dan antrean tetap berhenti sampai pemulihan diperiksa manual.
 
 Sebelum deployment berisiko, backup data relevan:
 

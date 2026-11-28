@@ -15,11 +15,18 @@ use ZipArchive;
 
 class RestoreArchiveService
 {
+    private bool $mutationStarted = false;
+
     private const PROTECTED_TABLES = [
         'backup_histories', 'backup_settings', 'restore_histories', 'migrations',
         'failed_jobs', 'jobs', 'job_batches', 'cache', 'cache_locks',
         'sessions', 'personal_access_tokens', 'password_reset_tokens',
     ];
+
+    public function hasStartedMutation(): bool
+    {
+        return $this->mutationStarted;
+    }
 
     /**
      * Download, validate, and extract without changing application data.
@@ -176,6 +183,7 @@ class RestoreArchiveService
             try {
                 foreach ($applicationTables as $table) {
                     $database->statement('DROP TABLE IF EXISTS '.$database->getQueryGrammar()->wrapTable($table));
+                    $this->mutationStarted = true;
                 }
             } finally {
                 $database->statement('SET FOREIGN_KEY_CHECKS=1');
@@ -256,8 +264,11 @@ class RestoreArchiveService
 
         foreach ($disk->allFiles() as $path) {
             $this->assertSafeToChangeData($lock);
-            if (! isset($expected[$path]) && ! $disk->delete($path)) {
-                throw new RuntimeException('File di luar backup tidak dapat dihapus.');
+            if (! isset($expected[$path])) {
+                $this->mutationStarted = true;
+                if (! $disk->delete($path)) {
+                    throw new RuntimeException('File di luar backup tidak dapat dihapus.');
+                }
             }
         }
 
@@ -269,6 +280,7 @@ class RestoreArchiveService
                 throw new RuntimeException('File restore tidak dapat dibaca.');
             }
             try {
+                $this->mutationStarted = true;
                 if (! $disk->put($relative, $stream)) {
                     throw new RuntimeException('File restore tidak dapat ditulis.');
                 }

@@ -79,12 +79,17 @@ class BackupService
         return $this->enqueue(BackupType::Automatic->value, null, null);
     }
 
-    public function hasBlockingRestore(): bool
+    public function hasBlockingRestore(?int $exceptId = null): bool
     {
         return RestoreHistory::query()
-            ->whereIn('status', [RestoreStatus::Pending->value, RestoreStatus::Processing->value])
-            ->orWhereIn('rollback_status', [RestoreRollbackStatus::Processing->value, RestoreRollbackStatus::Failed->value])
-            ->orWhere(fn ($query) => $query->where('status', RestoreStatus::Failed->value)->whereNull('rollback_status'))
+            ->when($exceptId, fn ($query) => $query->whereKeyNot($exceptId))
+            ->where(fn ($query) => $query
+                ->whereIn('status', [RestoreStatus::Pending->value, RestoreStatus::Processing->value])
+                ->orWhereIn('rollback_status', [RestoreRollbackStatus::Processing->value, RestoreRollbackStatus::Failed->value])
+                ->orWhere(fn ($failed) => $failed
+                    ->where('status', RestoreStatus::Failed->value)
+                    ->whereNull('rollback_status')
+                    ->whereNotNull('current_step')))
             ->exists();
     }
 
@@ -92,7 +97,9 @@ class BackupService
     {
         try {
             return Cache::lock('backup:enqueue', 120)->block(5, function () use ($type, $performedById, $performedByName): ?BackupHistory {
-                if (BackupHistory::whereIn('status', ['pending', 'processing'])->exists() || $this->hasBlockingRestore()) {
+                if (app()->isDownForMaintenance()
+                    || BackupHistory::whereIn('status', ['pending', 'processing'])->exists()
+                    || $this->hasBlockingRestore()) {
                     return null;
                 }
 
