@@ -130,7 +130,7 @@ class RunBackup implements ShouldQueue
             throw new RuntimeException('Bucket file aplikasi dan bucket backup harus berbeda dan terkonfigurasi.');
         }
 
-        if (config('database.default') !== 'mysql' || config('backup.backup.source.databases') !== ['mysql']) {
+        if (config('database.default') !== 'mysql' || config('backup.backup.source.databases') !== ['mysql_application', 'mysql_operational']) {
             throw new RuntimeException('Backup memerlukan koneksi database MySQL.');
         }
 

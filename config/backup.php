@@ -88,9 +88,7 @@ return [
              *
              * For a complete list of available customization options, see https://github.com/spatie/db-dumper
              */
-            'databases' => [
-                env('DB_CONNECTION', 'mysql'),
-            ],
+            'databases' => ['mysql_application', 'mysql_operational'],
         ],
 
         /*
@@ -117,7 +115,7 @@ return [
          * If 'database' (default), the dumped filename will contain the database name.
          * If 'connection', the dumped filename will contain the connection name.
          */
-        'database_dump_filename_base' => 'database',
+        'database_dump_filename_base' => 'connection',
 
         /*
          * The file extension used for the database dump files.

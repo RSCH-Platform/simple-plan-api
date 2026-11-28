@@ -277,19 +277,24 @@ aplikasi sementara, serta ZIP. Direktori ini bukan tujuan akhir arsip.
 Job menolak konfigurasi dengan disk default selain `s3` agar upload aplikasi
 yang tersimpan pada disk default tidak diam-diam terlewat.
 
-Job backup memakai Spatie untuk membuat satu ZIP yang berisi dump MySQL,
-`backup-metadata.json`, seluruh objek bucket aplikasi di bawah path
-`minio/{object_key}`, serta file lokal disk `public` di bawah
-`storage/app/public/` (termasuk avatar). `backup-metadata.json` mencatat jumlah
-file lokal dan objek MinIO; `file_count` adalah jumlah keduanya. File MinIO
-dipindahkan dengan stream ke direktori temporary sebelum ZIP dibuat. Hasil
-proses dicatat di `backup_histories`.
+Spatie membuat satu ZIP berformat 2 dengan dua SQL dump dari MySQL yang sama:
+`mysql_application` mencakup tabel aplikasi selain tabel operasional/runtime,
+sedangkan `mysql_operational` mencakup `backup_histories`, `backup_settings`,
+`restore_histories`, `migrations`, dan `failed_jobs`. Data queue, cache, session,
+dan token tidak dicadangkan; struktur tabelnya dibuat ulang melalui migration.
+ZIP juga memuat objek MinIO di `minio/`, file lokal di `storage/app/public/`,
+dan `backup-metadata.json` berisi path dump, daftar migration, dan jumlah file.
+Kedua dump, metadata, path, dan jumlah file diverifikasi sebelum penyimpanan.
+Arsip lama tetap dapat diakses melalui API backup, tetapi tidak didukung untuk
+restore API.
 
-Dump MySQL memakai `--single-transaction` untuk snapshot tabel InnoDB.
-MySQL dan MinIO tidak memiliki snapshot atomik bersama; untuk arsip yang harus
-merepresentasikan satu titik waktu lintas keduanya, hentikan sementara operasi
-tulis aplikasi selama backup berjalan atau gunakan prosedur snapshot storage
-yang terkoordinasi di infrastruktur.
+Jangan jalankan migration selama backup, restore, atau rollback berlangsung.
+Di production, hentikan scheduler dan worker terkait secara aman sebelum
+migration. Jangan gunakan `migrate:fresh` di production.
+
+Dump MySQL memakai `--single-transaction`, tetapi dua dump dan MinIO tidak
+berbagi snapshot atomik. Hentikan sementara operasi tulis bila arsip harus
+mewakili satu titik waktu yang sama.
 
 Jalankan worker queue khusus backup, misalnya:
 
