@@ -3,8 +3,11 @@
 namespace App\Services;
 
 use App\Enums\BackupType;
+use App\Enums\RestoreRollbackStatus;
+use App\Enums\RestoreStatus;
 use App\Jobs\RunBackup;
 use App\Models\BackupHistory;
+use App\Models\RestoreHistory;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -76,11 +79,20 @@ class BackupService
         return $this->enqueue(BackupType::Automatic->value, null, null);
     }
 
+    public function hasBlockingRestore(): bool
+    {
+        return RestoreHistory::query()
+            ->whereIn('status', [RestoreStatus::Pending->value, RestoreStatus::Processing->value])
+            ->orWhereIn('rollback_status', [RestoreRollbackStatus::Processing->value, RestoreRollbackStatus::Failed->value])
+            ->orWhere(fn ($query) => $query->where('status', RestoreStatus::Failed->value)->whereNull('rollback_status'))
+            ->exists();
+    }
+
     private function enqueue(string $type, ?int $performedById, ?string $performedByName): ?BackupHistory
     {
         try {
             return Cache::lock('backup:enqueue', 120)->block(5, function () use ($type, $performedById, $performedByName): ?BackupHistory {
-                if (BackupHistory::whereIn('status', ['pending', 'processing'])->exists()) {
+                if (BackupHistory::whereIn('status', ['pending', 'processing'])->exists() || $this->hasBlockingRestore()) {
                     return null;
                 }
 
