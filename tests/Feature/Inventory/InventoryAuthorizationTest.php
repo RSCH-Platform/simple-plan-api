@@ -31,8 +31,8 @@ beforeEach(function (): void {
 
 function createInventoryAuthTestAsset(string $classificationName, string $detailItem): Asset
 {
-    $classification = AssetClassification::factory()->create(['name' => $classificationName]);
-    $location = AssetLocation::factory()->create(['name' => 'Lokasi Test']);
+    $classification = AssetClassification::firstOrCreate(['name' => $classificationName]);
+    $location = AssetLocation::firstOrCreate(['name' => 'Lokasi Test']);
     $item = AssetItem::factory()->create([
         'asset_classification_id' => $classification->id,
         'name' => $detailItem,
