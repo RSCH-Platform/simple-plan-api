@@ -112,7 +112,7 @@ class AssetController extends Controller
             ]),
         ]);
 
-        return new AssetResource($asset);
+        return (new AssetResource($asset))->withDocumentUrls();
     }
 
     public function showByUid(string $uid, AssetRepository $assets): AssetScanResource

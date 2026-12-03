@@ -2605,11 +2605,11 @@ components:
         asset_location_id: { type: integer, description: Lokasi ruangan. }
         asset_item_id: { type: integer }
         purchase_year: { type: integer, minimum: 1900, maximum: 2100 }
-        brand: { type: [string, "null"], maxLength: 100 }
-        model_specification: { type: [string, "null"], maxLength: 100 }
+        brand: { type: [string, "null"], maxLength: 255 }
+        model_specification: { type: [string, "null"], maxLength: 255 }
         detail_item: { type: [string, "null"], maxLength: 255 }
-        location_detail: { type: [string, "null"], maxLength: 100 }
-        serial_number: { type: [string, "null"] }
+        location_detail: { type: [string, "null"], maxLength: 255 }
+        serial_number: { type: [string, "null"], maxLength: 255 }
         status:
           { type: string, enum: [Digunakan, Tidak Digunakan, Rusak, Dipinjam] }
         condition: { type: string, enum: [Baik, Rusak Ringan, Rusak Berat] }
@@ -2659,8 +2659,26 @@ components:
         warranty_until: { type: [string, "null"], format: date }
         notes: { type: [string, "null"] }
         photo: { type: [object, "null"] }
-        calibration_document: { type: [object, "null"] }
-        invoice_document: { type: [object, "null"] }
+        calibration_document:
+          type: [object, "null"]
+          properties:
+            original_name: { type: [string, "null"] }
+            mime_type: { type: [string, "null"] }
+            size: { type: [integer, "null"] }
+            url:
+              type: [string, "null"]
+              format: uri
+              description: Temporary signed URL dari disk file aplikasi (disertakan pada endpoint detail aset).
+        invoice_document:
+          type: [object, "null"]
+          properties:
+            original_name: { type: [string, "null"] }
+            mime_type: { type: [string, "null"] }
+            size: { type: [integer, "null"] }
+            url:
+              type: [string, "null"]
+              format: uri
+              description: Temporary signed URL dari disk file aplikasi (disertakan pada endpoint detail aset).
         histories:
           type: array
           items:
