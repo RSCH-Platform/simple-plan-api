@@ -287,7 +287,6 @@ use OpenApi\Annotations as OA;
  *         property="calibration_document",
  *         type="object",
  *         nullable=true,
- *
  *         @OA\Property(property="original_name", type="string", nullable=true),
  *         @OA\Property(property="mime_type", type="string", nullable=true),
  *         @OA\Property(property="size", type="integer", nullable=true),
@@ -297,7 +296,6 @@ use OpenApi\Annotations as OA;
  *         property="invoice_document",
  *         type="object",
  *         nullable=true,
- *
  *         @OA\Property(property="original_name", type="string", nullable=true),
  *         @OA\Property(property="mime_type", type="string", nullable=true),
  *         @OA\Property(property="size", type="integer", nullable=true),
