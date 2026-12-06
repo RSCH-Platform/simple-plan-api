@@ -5,6 +5,7 @@ use App\Models\AssetClassification;
 use App\Models\AssetItem;
 use App\Models\AssetLocation;
 use App\Models\User;
+use Database\Seeders\InventoryMasterSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
@@ -140,4 +141,31 @@ test('asset item name validation is scoped by asset classification', function ()
         'asset_classification_id' => $class2->id,
         'name' => 'Kabel',
     ])->assertCreated();
+});
+
+test('InventoryMasterSeeder seeds 7 official classifications in order, maps IT items to Alat IT, and is idempotent', function (): void {
+    $this->seed(InventoryMasterSeeder::class);
+    $this->seed(InventoryMasterSeeder::class);
+
+    $classifications = AssetClassification::query()
+        ->orderBy('id')
+        ->pluck('name', 'id')
+        ->all();
+
+    expect($classifications)->toBe([
+        1 => 'Tanah',
+        2 => 'Bangunan',
+        3 => 'Alat Sarpras',
+        4 => 'Alat Medis',
+        5 => 'Alat Elektronik',
+        6 => 'Alat IT',
+        7 => 'Kendaraan',
+    ]);
+
+    $alatElektronik = AssetClassification::query()->where('name', 'Alat Elektronik')->firstOrFail();
+    $alatIt = AssetClassification::query()->where('name', 'Alat IT')->firstOrFail();
+
+    expect(AssetItem::query()->where('asset_classification_id', $alatElektronik->id)->count())->toBe(0)
+        ->and(AssetItem::query()->where('asset_classification_id', $alatIt->id)->where('name', 'Komputer Desktop')->exists())->toBeTrue()
+        ->and(AssetItem::query()->where('asset_classification_id', $alatIt->id)->count())->toBe(16);
 });
