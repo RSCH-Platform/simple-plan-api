@@ -2311,21 +2311,30 @@ paths:
   /users/search:
     get:
       tags: [Users]
-      summary: Mencari user berdasarkan nama
-      operationId: searchUsersByName
-      description: Mengembalikan user yang namanya mengandung nilai parameter name beserta unitnya.
+      summary: Mencari user berdasarkan nama dan/atau role
+      operationId: searchUsers
+      description: Mengembalikan user beserta unitnya berdasarkan nama dan/atau role. Setidaknya satu parameter wajib dikirim. Jika keduanya dikirim, kedua filter berlaku.
       x-auth-required: true
       x-required-permission: users-access
       parameters:
         - name: name
           in: query
-          required: true
+          required: false
           description: Nama atau sebagian nama user yang dicari.
           schema:
             type: string
             minLength: 1
             maxLength: 255
             example: Rani
+        - name: role
+          in: query
+          required: false
+          description: Nama role user yang dicari (pencocokan tepat; tanda hubung dan garis bawah diterima).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+            example: petugas-tik
       responses:
         "200":
           description: Hasil pencarian user berhasil diambil.

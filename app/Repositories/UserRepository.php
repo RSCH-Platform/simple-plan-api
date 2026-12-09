@@ -16,12 +16,13 @@ class UserRepository
     /**
      * @return Collection<int, User>
      */
-    public function searchByName(string $name): Collection
+    public function search(?string $name, ?string $role): Collection
     {
         return User::query()
             ->select(['id', 'name', 'unit_id'])
             ->with('unit:id,unit_name')
-            ->whereLike('name', "%{$name}%")
+            ->when($name !== null, fn (Builder $query): Builder => $query->whereLike('name', "%{$name}%"))
+            ->when($role !== null, fn (Builder $query): Builder => $query->whereHas('roles', fn (Builder $roles): Builder => $roles->whereIn('name', array_unique([$role, str_replace('_', '-', $role), str_replace('-', '_', $role)]))))
             ->orderBy('name')
             ->get();
     }

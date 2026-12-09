@@ -19,7 +19,8 @@ class SearchUsersRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required_without:role', 'string', 'max:255'],
+            'role' => ['required_without:name', 'string', 'max:255'],
         ];
     }
 }

@@ -1393,18 +1393,19 @@ class ApiDocumentation
      * @OA\Get(
      *     path="/users/search",
      *     tags={"Users"},
-     *     summary="Search users by name",
-     *     operationId="searchUsersByName",
+     *     summary="Search users by name and/or role",
+     *     operationId="searchUsers",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(
      *         name="name",
      *         in="query",
-     *         required=true,
+     *         required=false,
      *         description="Full or partial user name",
      *
      *         @OA\Schema(type="string", minLength=1, maxLength=255, example="Rani")
      *     ),
+     *     @OA\Parameter(name="role", in="query", required=false, description="Exact role name; name or role is required", @OA\Schema(type="string", minLength=1, maxLength=255, example="petugas-tik")),
      *
      *     @OA\Response(
      *         response=200,

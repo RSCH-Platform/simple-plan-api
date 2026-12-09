@@ -27,9 +27,9 @@ class UserService
     /**
      * @return Collection<int, User>
      */
-    public function searchUsersByName(string $name): Collection
+    public function searchUsers(?string $name, ?string $role): Collection
     {
-        return $this->userRepository->searchByName($name);
+        return $this->userRepository->search($name, $role);
     }
 
     public function getUserById(int $id): User
