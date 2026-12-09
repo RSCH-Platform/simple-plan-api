@@ -10,10 +10,12 @@ use App\Models\AssetCode;
 use App\Models\AssetItem;
 use App\Models\AssetLocation;
 use App\Models\User;
+use Database\Seeders\CorePermissionSeeder;
+use Database\Seeders\DomainPermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
-use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
@@ -285,9 +287,9 @@ test('import dibatalkan dan tidak menyimpan data apapun jika ada baris dengan st
 
 test('API master klasifikasi dan lokasi menolak nama duplikat setelah trim spasi', function (): void {
     $this->seed([
-        \Database\Seeders\CorePermissionSeeder::class,
-        \Database\Seeders\DomainPermissionSeeder::class,
-        \Database\Seeders\RoleSeeder::class,
+        CorePermissionSeeder::class,
+        DomainPermissionSeeder::class,
+        RoleSeeder::class,
     ]);
     $user = User::factory()->create();
     $user->assignRole('super-admin');

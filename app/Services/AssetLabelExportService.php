@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\Asset;
 use App\Repositories\AssetRepository;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;

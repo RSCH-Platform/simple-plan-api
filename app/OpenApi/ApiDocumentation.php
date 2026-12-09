@@ -1409,6 +1409,7 @@ class ApiDocumentation
      *
      *         @OA\Schema(type="string", minLength=1, maxLength=255, example="Rani")
      *     ),
+     *
      *     @OA\Parameter(name="role", in="query", required=false, description="Exact role name; name or role is required", @OA\Schema(type="string", minLength=1, maxLength=255, example="petugas-tik")),
      *
      *     @OA\Response(
