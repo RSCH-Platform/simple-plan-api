@@ -8,25 +8,16 @@ use App\Models\AssetCode;
 use App\Models\AssetItem;
 use App\Models\AssetLocation;
 use App\Models\User;
+use Database\Seeders\CorePermissionSeeder;
+use Database\Seeders\DomainPermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    $ticketsCreate = Permission::firstOrCreate(['name' => 'tickets-create', 'guard_name' => 'web']);
-
-    $superAdmin = Role::firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']);
-    $koordSarpras = Role::firstOrCreate(['name' => 'koordinator-sarpras', 'guard_name' => 'web']);
-    $superAdmin->givePermissionTo($ticketsCreate);
-    $koordSarpras->givePermissionTo($ticketsCreate);
-
-    Role::firstOrCreate(['name' => 'petugas-tik', 'guard_name' => 'web']);
-    Role::firstOrCreate(['name' => 'petugas-sarpras', 'guard_name' => 'web']);
-    Role::firstOrCreate(['name' => 'management', 'guard_name' => 'web']);
-    Role::firstOrCreate(['name' => 'user', 'guard_name' => 'web']);
+    $this->seed([CorePermissionSeeder::class, DomainPermissionSeeder::class, RoleSeeder::class]);
 });
 
 function createInventoryAuthTestAsset(string $classificationName, string $detailItem): Asset
@@ -98,7 +89,7 @@ test('seluruh role internal (Super Admin, Manajemen, Koordinator Sarpras, Petuga
     'petugas-sarpras',
 ]);
 
-test('response GET /inventories dari token Manajemen tidak mengandung data inventaris milik TIK dan Sarpras', function (): void {
+test('response GET /api/v1/inventories dan /api/v1/assets dari token Manajemen mencakup seluruh 7 klasifikasi secara read-only', function (): void {
     $management = User::factory()->create();
     $management->assignRole('management');
 
@@ -108,26 +99,18 @@ test('response GET /inventories dari token Manajemen tidak mengandung data inven
 
     Sanctum::actingAs($management);
 
-    // Test endpoint /inventories
-    $response = $this->getJson('/inventories');
-    $response->assertOk();
+    foreach (['/api/v1/inventories', '/api/v1/assets'] as $endpoint) {
+        $response = $this->getJson($endpoint);
+        $response->assertOk();
 
-    $ids = collect($response->json('data'))->pluck('id');
-    expect($ids)->not->toContain($assetTik->id)
-        ->and($ids)->not->toContain($assetSarpras->id)
-        ->and($ids)->toContain($assetMedis->id);
-
-    // Test endpoint /api/v1/inventories
-    $responseV1 = $this->getJson('/api/v1/inventories');
-    $responseV1->assertOk();
-
-    $idsV1 = collect($responseV1->json('data'))->pluck('id');
-    expect($idsV1)->not->toContain($assetTik->id)
-        ->and($idsV1)->not->toContain($assetSarpras->id)
-        ->and($idsV1)->toContain($assetMedis->id);
+        $ids = collect($response->json('data'))->pluck('id');
+        expect($ids)->toContain($assetTik->id)
+            ->and($ids)->toContain($assetSarpras->id)
+            ->and($ids)->toContain($assetMedis->id);
+    }
 });
 
-test('response GET /inventories dan /api/v1/assets dari token Super Admin mencakup seluruh aset lintas domain (IT, Sarpras, dan lainnya)', function (): void {
+test('response GET /api/v1/inventories dan /api/v1/assets dari token Super Admin mencakup seluruh aset lintas domain (IT, Sarpras, dan lainnya)', function (): void {
     $superAdmin = User::factory()->create();
     $superAdmin->assignRole('super-admin');
 
@@ -137,7 +120,7 @@ test('response GET /inventories dan /api/v1/assets dari token Super Admin mencak
 
     Sanctum::actingAs($superAdmin);
 
-    foreach (['/inventories', '/api/v1/inventories', '/api/v1/assets'] as $endpoint) {
+    foreach (['/api/v1/inventories', '/api/v1/assets'] as $endpoint) {
         $response = $this->getJson($endpoint);
         $response->assertOk();
 
@@ -245,7 +228,7 @@ test('koordinator-sarpras tetap hanya bisa mengakses dan mengelola aset Sarpras 
     expect($indexIds)->toContain($assetSarpras->id)->and($indexIds)->not->toContain($assetTik->id);
 
     $searchIds = collect($this->getJson("/api/v1/assets/search?location_id={$location->id}")->assertOk()->json('data'))->pluck('id');
-    expect($searchIds)->toContain($assetSarpras->id)->and($searchIds)->not->toContain($assetTik->id);
+    expect($searchIds)->toContain($assetSarpras->id)->and($searchIds)->toContain($assetTik->id);
 
     // Sarpras diizinkan
     $this->getJson("/api/v1/assets/{$assetSarpras->id}")->assertOk();

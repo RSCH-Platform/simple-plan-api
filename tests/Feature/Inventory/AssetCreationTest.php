@@ -7,6 +7,9 @@ use App\Models\AssetClassification;
 use App\Models\AssetItem;
 use App\Models\AssetLocation;
 use App\Models\User;
+use Database\Seeders\CorePermissionSeeder;
+use Database\Seeders\DomainPermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -14,6 +17,10 @@ use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    $this->seed([CorePermissionSeeder::class, DomainPermissionSeeder::class, RoleSeeder::class]);
+});
 
 function validAssetPayload(AssetClassification $classification, AssetLocation $location, AssetItem $item): array
 {
@@ -63,20 +70,18 @@ test('super-admin and koordinator-sarpras can create asset', function (string $r
 ]);
 
 test('petugas-tik and petugas-sarpras cannot create asset', function (string $role): void {
-    Role::findOrCreate($role, 'web');
+    $location = AssetLocation::factory()->create();
+    $classIt = AssetClassification::factory()->create(['name' => 'Alat IT']);
+    $classSarpras = AssetClassification::factory()->create(['name' => 'Alat Sarpras']);
+    $itemIt = AssetItem::factory()->create(['asset_classification_id' => $classIt->id]);
+    $itemSarpras = AssetItem::factory()->create(['asset_classification_id' => $classSarpras->id]);
+
     $user = User::factory()->create();
     $user->assignRole($role);
     Sanctum::actingAs($user);
 
-    $classification = AssetClassification::factory()->create();
-    $location = AssetLocation::factory()->create();
-    $item = AssetItem::factory()->create(['asset_classification_id' => $classification->id]);
-
-    $payload = validAssetPayload($classification, $location, $item);
-
-    $response = $this->postJson('/api/v1/assets', $payload);
-
-    $response->assertForbidden();
+    $this->postJson('/api/v1/assets', validAssetPayload($classIt, $location, $itemIt))->assertForbidden();
+    $this->postJson('/api/v1/assets', validAssetPayload($classSarpras, $location, $itemSarpras))->assertForbidden();
 
     $this->assertDatabaseMissing('assets', [
         'serial_number' => 'SN-TEST-001',

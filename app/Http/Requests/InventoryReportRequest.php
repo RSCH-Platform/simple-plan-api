@@ -3,7 +3,6 @@
 namespace App\Http\Requests;
 
 use App\Enums\AssetStatus;
-use App\Services\InventoryReportService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -12,7 +11,7 @@ class InventoryReportRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->hasAnyRole(InventoryReportService::ALLOWED_ROLES) ?? false;
+        return $this->user()?->can('inventory-reports-read') ?? false;
     }
 
     protected function failedAuthorization(): void

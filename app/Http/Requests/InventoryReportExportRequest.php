@@ -6,6 +6,11 @@ use Illuminate\Validation\Rule;
 
 class InventoryReportExportRequest extends InventoryReportRequest
 {
+    public function authorize(): bool
+    {
+        return $this->user()?->can('inventory-reports-export') ?? false;
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {

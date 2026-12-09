@@ -355,14 +355,6 @@ test('koordinator-sarpras dan koordinator_sarpras mengecualikan klasifikasi Alat
         ->toContain('Alat Sarpras', 'Alat Medis')
         ->and($workbook['sheets']['Alat Medis']['rows'])->toHaveCount(1)
         ->and($workbook['sheets']['Alat Sarpras']['rows'])->toHaveCount(1);
-
-    // Uji alias role snake_case koordinator_sarpras
-    $snakeRole = Role::firstOrCreate(['name' => 'koordinator_sarpras', 'guard_name' => 'web']);
-    $snakeRole->givePermissionTo(['inventory-reports-read', 'inventory-reports-export']);
-    actAsInventoryReportRole('koordinator_sarpras');
-
-    $this->getJson(inventoryReportUrl())->assertOk()
-        ->assertJsonPath('data.summary.total_aset', 2);
 });
 
 test('export xlsx menghasilkan multi-sheet dengan baris 1 langsung header tabel, AutoFilter, dan kode bertipe string', function (): void {
@@ -569,15 +561,15 @@ test('guest dan role tanpa izin tidak dapat mengakses laporan maupun export inve
 
         if ($role === 'user') {
             $user->givePermissionTo(['inventory-reports-read', 'inventory-reports-export']);
-            $this->getJson(inventoryReportUrl())->assertForbidden();
-            $this->getJson(inventoryReportExportUrl(['format' => 'pdf']))->assertForbidden();
+            $this->getJson(inventoryReportUrl())->assertOk();
+            $this->getJson(inventoryReportExportUrl(['format' => 'pdf']))->assertOk();
         }
     }
 
-    // Role yang diizinkan tanpa permission export tidak dapat mengakses endpoint export
-    $roleWithoutExport = Role::firstOrCreate(['name' => 'koordinator_sarpras', 'guard_name' => 'web']);
+    // Role yang diberi permission read saja tanpa export tidak dapat mengakses endpoint export
+    $roleWithoutExport = Role::firstOrCreate(['name' => 'auditor-inventaris', 'guard_name' => 'web']);
     $roleWithoutExport->syncPermissions(['inventory-reports-read']);
-    actAsInventoryReportRole('koordinator_sarpras');
+    actAsInventoryReportRole('auditor-inventaris');
 
     $this->getJson(inventoryReportUrl())->assertOk();
     $this->getJson(inventoryReportExportUrl(['format' => 'xlsx']))->assertForbidden();

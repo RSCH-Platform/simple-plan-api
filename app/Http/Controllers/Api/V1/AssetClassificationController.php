@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreAssetClassificationRequest;
 use App\Http\Requests\UpdateAssetClassificationRequest;
-use App\Models\Asset;
 use App\Models\AssetClassification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,7 +13,7 @@ class AssetClassificationController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $this->authorize('viewAny', Asset::class);
+        $this->authorize('viewAny', AssetClassification::class);
         $query = AssetClassification::query();
 
         if ($search = $request->string('search')->trim()->value()) {
@@ -37,7 +36,7 @@ class AssetClassificationController extends Controller
 
     public function store(StoreAssetClassificationRequest $request): JsonResponse
     {
-        $this->authorize('create', Asset::class);
+        $this->authorize('create', AssetClassification::class);
         $classification = AssetClassification::create($request->safe()->only(['name']));
 
         return response()->json([
@@ -48,8 +47,8 @@ class AssetClassificationController extends Controller
 
     public function show(string $id): JsonResponse
     {
-        $this->authorize('viewAny', Asset::class);
         $classification = AssetClassification::findOrFail($id);
+        $this->authorize('view', $classification);
 
         return response()->json([
             'data' => $classification,
@@ -58,8 +57,8 @@ class AssetClassificationController extends Controller
 
     public function update(UpdateAssetClassificationRequest $request, string $id): JsonResponse
     {
-        $this->authorize('create', Asset::class);
         $classification = AssetClassification::findOrFail($id);
+        $this->authorize('update', $classification);
         $classification->update($request->safe()->only(['name']));
 
         return response()->json([

@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\AssetClassification;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -14,7 +15,7 @@ class AssetScanResource extends JsonResource
         return [
             'id' => $this->id,
             'uid' => $this->asset_uid,
-            'classification' => $code?->classification?->name === 'Alat IT' ? 'TIK' : 'SARPRAS',
+            'classification' => AssetClassification::isItClassificationName($code?->classification?->name) ? 'TIK' : 'SARPRAS',
             'asset_code' => $code?->full_code,
             'location' => $code?->location?->name,
             'detail_location' => $this->location_detail,

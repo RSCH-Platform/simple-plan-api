@@ -2,10 +2,15 @@
 
 namespace App\Providers;
 
+use App\Models\AssetClassification;
+use App\Models\AssetItem;
+use App\Models\AssetLocation;
+use App\Policies\AssetMasterPolicy;
 use App\Services\BackupArchiveStagingService;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Spatie\Backup\Events\BackupManifestWasCreated;
@@ -26,6 +31,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Gate::policy(AssetClassification::class, AssetMasterPolicy::class);
+        Gate::policy(AssetLocation::class, AssetMasterPolicy::class);
+        Gate::policy(AssetItem::class, AssetMasterPolicy::class);
+
         Event::listen(BackupManifestWasCreated::class, [BackupArchiveStagingService::class, 'stage']);
         Event::listen(BackupZipWasCreated::class, [BackupArchiveStagingService::class, 'verifyArchive']);
 

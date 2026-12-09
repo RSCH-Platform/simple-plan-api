@@ -62,26 +62,10 @@ class AssetCode extends Model
             return $query;
         }
 
-        if ($actor->hasAnyRole(['super-admin', 'super_admin'])) {
-            return $query;
-        }
-
-        if ($actor->hasAnyRole(['koordinator-sarpras', 'koordinator_sarpras'])) {
-            return $query->whereHas('classification', fn (Builder $q): Builder => $q->where('name', '!=', 'Alat IT')->where('name', 'not like', '%IT%')->where('name', 'not like', '%TIK%'));
-        }
-
-        if ($actor->hasAnyRole(['manajemen', 'management'])) {
-            return $query->whereDoesntHave('classification', function (Builder $q): void {
-                $q->where(function (Builder $sub): void {
-                    $sub->whereIn('name', ['Alat IT', 'TIK', 'IT', 'Alat Sarpras', 'Sarpras'])
-                        ->orWhere('name', 'like', '%TIK%')
-                        ->orWhere('name', 'like', '%Sarpras%')
-                        ->orWhere('name', 'like', '%Alat IT%')
-                        ->orWhere('name', 'like', '%Alat Sarpras%');
-                });
-            });
-        }
-
-        return $query;
+        return match (AssetClassification::domainScopeForUser($actor)) {
+            'it' => $query->whereHas('classification', fn (Builder $q): Builder => $q->onlyIt()),
+            'non_it' => $query->whereHas('classification', fn (Builder $q): Builder => $q->excludeIt()),
+            default => $query,
+        };
     }
 }
