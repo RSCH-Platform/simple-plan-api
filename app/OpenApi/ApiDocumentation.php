@@ -1313,11 +1313,14 @@ class ApiDocumentation
      *     path="/users",
      *     tags={"Users"},
      *     summary="List users",
+     *     description="Paginated users, including inactive accounts. filter[search] matches name, NIP, or role name. filter[role] matches a role name exactly (hyphen and underscore variants accepted).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(ref="#/components/parameters/PageParam"),
      *     @OA\Parameter(ref="#/components/parameters/PerPageParam"),
-     *     @OA\Parameter(name="filter[search]", in="query", description="Search by name, email, or NIP", @OA\Schema(type="string")),
+     *     @OA\Parameter(name="filter[search]", in="query", description="Search by name, NIP, or role name", @OA\Schema(type="string")),
+     *     @OA\Parameter(name="filter[role]", in="query", description="Filter by exact role name", @OA\Schema(type="string", example="petugas-tik")),
+     *     @OA\Parameter(name="filter[status_user]", in="query", description="Filter by account status", @OA\Schema(type="string", enum={"Aktif", "Nonaktif"})),
      *     @OA\Parameter(name="filter[unit_id]", in="query", description="Filter by unit ID", @OA\Schema(type="integer")),
      *     @OA\Parameter(ref="#/components/parameters/IncludeParam"),
      *     @OA\Parameter(name="sort", in="query", @OA\Schema(type="string", example="-created_at")),
@@ -1393,18 +1396,20 @@ class ApiDocumentation
      * @OA\Get(
      *     path="/users/search",
      *     tags={"Users"},
-     *     summary="Search users by name",
-     *     operationId="searchUsersByName",
+     *     summary="Search users by name and/or role",
+     *     description="Returns only active users (status active and status_user Aktif). At least one of name or role is required; both filters apply when provided.",
+     *     operationId="searchUsers",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(
      *         name="name",
      *         in="query",
-     *         required=true,
+     *         required=false,
      *         description="Full or partial user name",
      *
      *         @OA\Schema(type="string", minLength=1, maxLength=255, example="Rani")
      *     ),
+     *     @OA\Parameter(name="role", in="query", required=false, description="Exact role name; name or role is required", @OA\Schema(type="string", minLength=1, maxLength=255, example="petugas-tik")),
      *
      *     @OA\Response(
      *         response=200,

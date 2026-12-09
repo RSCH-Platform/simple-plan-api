@@ -2308,24 +2308,68 @@ paths:
               schema:
                 $ref: "#/components/schemas/TicketReadError"
 
+  /users:
+    get:
+      tags: [Users]
+      summary: Daftar user dengan pencarian dan filter
+      description: Daftar user berpaginasi, termasuk akun nonaktif. filter[search] mencari sebagian nama, NIP, atau nama role. filter[role] mencocokkan nama role secara tepat (tanda hubung dan garis bawah diterima). Filter dapat digabungkan.
+      operationId: listUsers
+      x-auth-required: true
+      x-required-permission: users-access
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 15 }
+        - name: filter[search]
+          in: query
+          schema: { type: string }
+        - name: filter[role]
+          in: query
+          schema: { type: string }
+        - name: filter[status_user]
+          in: query
+          schema: { type: string, enum: [Aktif, Nonaktif] }
+        - name: filter[unit_id]
+          in: query
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Daftar user berhasil diambil.
+        "401":
+          description: Pengguna belum terautentikasi.
+        "403":
+          description: Pengguna tidak memiliki permission users-access.
+
   /users/search:
     get:
       tags: [Users]
-      summary: Mencari user berdasarkan nama
-      operationId: searchUsersByName
-      description: Mengembalikan user yang namanya mengandung nilai parameter name beserta unitnya.
+      summary: Mencari user berdasarkan nama dan/atau role
+      operationId: searchUsers
+      description: Mengembalikan user aktif (status active dan status_user Aktif) beserta unitnya berdasarkan nama dan/atau role. Setidaknya satu parameter wajib dikirim. Jika keduanya dikirim, kedua filter berlaku.
       x-auth-required: true
       x-required-permission: users-access
       parameters:
         - name: name
           in: query
-          required: true
+          required: false
           description: Nama atau sebagian nama user yang dicari.
           schema:
             type: string
             minLength: 1
             maxLength: 255
             example: Rani
+        - name: role
+          in: query
+          required: false
+          description: Nama role user yang dicari (pencocokan tepat; tanda hubung dan garis bawah diterima).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+            example: petugas-tik
       responses:
         "200":
           description: Hasil pencarian user berhasil diambil.
