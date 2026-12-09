@@ -1313,11 +1313,14 @@ class ApiDocumentation
      *     path="/users",
      *     tags={"Users"},
      *     summary="List users",
+     *     description="Paginated users, including inactive accounts. filter[search] matches name, NIP, or role name. filter[role] matches a role name exactly (hyphen and underscore variants accepted).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(ref="#/components/parameters/PageParam"),
      *     @OA\Parameter(ref="#/components/parameters/PerPageParam"),
-     *     @OA\Parameter(name="filter[search]", in="query", description="Search by name, email, or NIP", @OA\Schema(type="string")),
+     *     @OA\Parameter(name="filter[search]", in="query", description="Search by name, NIP, or role name", @OA\Schema(type="string")),
+     *     @OA\Parameter(name="filter[role]", in="query", description="Filter by exact role name", @OA\Schema(type="string", example="petugas-tik")),
+     *     @OA\Parameter(name="filter[status_user]", in="query", description="Filter by account status", @OA\Schema(type="string", enum={"Aktif", "Nonaktif"})),
      *     @OA\Parameter(name="filter[unit_id]", in="query", description="Filter by unit ID", @OA\Schema(type="integer")),
      *     @OA\Parameter(ref="#/components/parameters/IncludeParam"),
      *     @OA\Parameter(name="sort", in="query", @OA\Schema(type="string", example="-created_at")),
@@ -1394,6 +1397,7 @@ class ApiDocumentation
      *     path="/users/search",
      *     tags={"Users"},
      *     summary="Search users by name and/or role",
+     *     description="Returns only active users (status active and status_user Aktif). At least one of name or role is required; both filters apply when provided.",
      *     operationId="searchUsers",
      *     security={{"sanctum":{}}},
      *

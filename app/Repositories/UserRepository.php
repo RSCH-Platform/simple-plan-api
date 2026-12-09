@@ -21,6 +21,8 @@ class UserRepository
         return User::query()
             ->select(['id', 'name', 'unit_id'])
             ->with('unit:id,unit_name')
+            ->where('status', 'active')
+            ->where('status_user', 'Aktif')
             ->when($name !== null, fn (Builder $query): Builder => $query->whereLike('name', "%{$name}%"))
             ->when($role !== null, fn (Builder $query): Builder => $query->whereHas('roles', fn (Builder $roles): Builder => $roles->whereIn('name', array_unique([$role, str_replace('_', '-', $role), str_replace('-', '_', $role)]))))
             ->orderBy('name')
@@ -72,9 +74,16 @@ class UserRepository
                     $query->whereHas('roles', fn (Builder $q): Builder => $q->whereIn('name', array_values(array_unique($normalizedRoles))));
                 }),
                 AllowedFilter::callback('search', function (Builder $query, $value): void {
-                    $query->where(function (Builder $q) use ($value): void {
-                        $q->where('name', 'like', "%{$value}%")
-                            ->orWhere('nip', 'like', "%{$value}%");
+                    $keyword = trim((string) $value);
+
+                    if ($keyword === '') {
+                        return;
+                    }
+
+                    $query->where(function (Builder $q) use ($keyword): void {
+                        $q->whereLike('name', "%{$keyword}%")
+                            ->orWhereLike('nip', "%{$keyword}%")
+                            ->orWhereHas('roles', fn (Builder $roles): Builder => $roles->whereLike('name', "%{$keyword}%"));
                     });
                 }),
                 AllowedFilter::exact('unit_id'),
