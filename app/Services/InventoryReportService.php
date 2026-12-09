@@ -15,30 +15,6 @@ use Illuminate\Http\Response;
 class InventoryReportService
 {
     /** @var list<string> */
-    public const ALLOWED_ROLES = [
-        'super-admin',
-        'super_admin',
-        'management',
-        'manajemen',
-        'koordinator-sarpras',
-        'koordinator_sarpras',
-    ];
-
-    /** @var list<string> */
-    public const UNRESTRICTED_ROLES = [
-        'super-admin',
-        'super_admin',
-        'management',
-        'manajemen',
-    ];
-
-    /** @var list<string> */
-    public const SARPRAS_COORDINATOR_ROLES = [
-        'koordinator-sarpras',
-        'koordinator_sarpras',
-    ];
-
-    /** @var list<string> */
     public const XLSX_HEADERS = [
         'No. Inventaris',
         'Kode Aset',
@@ -77,14 +53,19 @@ class InventoryReportService
      */
     public function query(array $filters, User $actor): Builder
     {
-        abort_unless($actor->hasAnyRole(self::ALLOWED_ROLES), 403, 'Anda tidak memiliki izin untuk mengakses laporan inventaris.');
+        abort_unless(
+            $actor->can('inventory-reports-read') || $actor->can('inventory-reports-export'),
+            403,
+            'Anda tidak memiliki izin untuk mengakses laporan inventaris.',
+        );
 
         $query = Asset::query();
 
-        if ($this->isSarprasCoordinatorOnly($actor)) {
-            $query->whereDoesntHave('assetCode.classification', function (Builder $classification): void {
-                $classification->whereRaw('LOWER(TRIM(name)) = ?', ['alat it']);
-            });
+        $domainScope = AssetClassification::domainScopeForUser($actor);
+        if ($domainScope === 'it') {
+            $query->whereHas('assetCode.classification', fn (Builder $classification): Builder => $classification->onlyIt());
+        } elseif ($domainScope === 'non_it') {
+            $query->whereDoesntHave('assetCode.classification', fn (Builder $classification): Builder => $classification->onlyIt());
         }
 
         $classificationId = $this->resolveClassificationId($filters);
@@ -260,7 +241,11 @@ class InventoryReportService
             'subtitle' => 'RS Citra Husada Jember',
             'downloaded_at' => $this->formatDownloadedAt($actor),
             'filters' => [
-                'Klasifikasi' => $classificationName ?? ($this->isSarprasCoordinatorOnly($actor) ? 'Semua (kecuali Alat IT)' : 'Semua'),
+                'Klasifikasi' => $classificationName ?? match (AssetClassification::domainScopeForUser($actor)) {
+                    'it' => 'Khusus Alat IT',
+                    'non_it' => 'Semua (kecuali Alat IT)',
+                    default => 'Semua',
+                },
                 'Status' => $filters['status'] ?? 'Semua',
                 'Lokasi ruangan' => $locationName ?? 'Semua',
             ],
@@ -432,9 +417,11 @@ class InventoryReportService
         $roleName = $actor->getRoleNames()->first();
         $roleLabel = is_string($roleName) && $roleName !== ''
             ? match ($roleName) {
-                'super-admin', 'super_admin' => 'Super Admin',
-                'management', 'manajemen' => 'Manajemen',
-                'koordinator-sarpras', 'koordinator_sarpras' => 'Koordinator Sarpras',
+                'super-admin' => 'Super Admin',
+                'management' => 'Manajemen',
+                'koordinator-sarpras' => 'Koordinator Sarpras',
+                'petugas-tik' => 'Petugas TIK',
+                'petugas-sarpras' => 'Petugas Sarpras',
                 default => $roleName,
             }
         : null;
@@ -464,12 +451,6 @@ class InventoryReportService
         );
 
         return $rows;
-    }
-
-    private function isSarprasCoordinatorOnly(User $actor): bool
-    {
-        return ! $actor->hasAnyRole(self::UNRESTRICTED_ROLES)
-            && $actor->hasAnyRole(self::SARPRAS_COORDINATOR_ROLES);
     }
 
     /** @param array<string, mixed> $filters */

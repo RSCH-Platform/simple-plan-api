@@ -284,7 +284,11 @@ test('import dibatalkan dan tidak menyimpan data apapun jika ada baris dengan st
 });
 
 test('API master klasifikasi dan lokasi menolak nama duplikat setelah trim spasi', function (): void {
-    Role::findOrCreate('super-admin', 'web');
+    $this->seed([
+        \Database\Seeders\CorePermissionSeeder::class,
+        \Database\Seeders\DomainPermissionSeeder::class,
+        \Database\Seeders\RoleSeeder::class,
+    ]);
     $user = User::factory()->create();
     $user->assignRole('super-admin');
     Sanctum::actingAs($user);

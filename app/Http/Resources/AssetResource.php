@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\AssetClassification;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Storage;
@@ -31,7 +32,7 @@ class AssetResource extends JsonResource
                 'location' => $this->assetCode->relationLoaded('location') ? $this->assetCode->location : null,
                 'item' => $this->assetCode->relationLoaded('item') ? $this->assetCode->item : null,
             ]),
-            'asset_type' => $this->assetCode?->classification?->name === 'Alat IT' ? 'TIK' : 'Sarpras',
+            'asset_type' => AssetClassification::isItClassificationName($this->assetCode?->classification?->name) ? 'TIK' : 'Sarpras',
             'detail_item' => $this->detail_item,
             'serial_number' => $this->serial_number,
             'brand' => $this->brand,

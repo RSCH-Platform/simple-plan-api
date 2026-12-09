@@ -12,6 +12,9 @@ use App\Models\AssetLocation;
 use App\Models\AssetMaintenance;
 use App\Models\AssetMaintenanceLog;
 use App\Models\User;
+use Database\Seeders\CorePermissionSeeder;
+use Database\Seeders\DomainPermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -33,6 +36,7 @@ function createMaintenanceLogTestUser(string $role): User
 }
 
 beforeEach(function (): void {
+    $this->seed([CorePermissionSeeder::class, DomainPermissionSeeder::class, RoleSeeder::class]);
     $this->superAdmin = createMaintenanceLogTestUser('super-admin');
     $this->petugasTik = createMaintenanceLogTestUser('petugas-tik');
     $this->petugasLain = createMaintenanceLogTestUser('petugas-tik');

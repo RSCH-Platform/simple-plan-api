@@ -28,22 +28,7 @@ class AssetRepository
             ->with(['assetCode.classification', 'assetCode.location', 'assetCode.item']);
 
         if ($user) {
-            if ($user->hasAnyRole(['super_admin', 'super-admin'])) {
-                // Super Admin memiliki akses penuh lintas domain (TIK, Sarpras, dan lainnya)
-            } elseif ($user->hasAnyRole(['manajemen', 'management'])) {
-                // Aturan Filter A: Manajemen TIDAK BISA melihat data inventaris TIK dan Sarpras
-                $query->whereDoesntHave('assetCode.classification', function (Builder $q): void {
-                    $q->where(function (Builder $sub): void {
-                        $sub->whereIn('name', ['Alat IT', 'TIK', 'IT', 'Alat Sarpras', 'Sarpras'])
-                            ->orWhere('name', 'like', '%TIK%')
-                            ->orWhere('name', 'like', '%Sarpras%')
-                            ->orWhere('name', 'like', '%Alat IT%')
-                            ->orWhere('name', 'like', '%Alat Sarpras%');
-                    });
-                });
-            } else {
-                $query->visibleTo($user);
-            }
+            $query->visibleTo($user);
         }
 
         $search = trim((string) ($filters['search'] ?? ''));
@@ -71,9 +56,9 @@ class AssetRepository
         }
 
         if (($filters['asset_type'] ?? null) === 'TIK') {
-            $query->whereHas('assetCode.classification', fn (Builder $classification): Builder => $classification->where('name', 'Alat IT'));
+            $query->whereHas('assetCode.classification', fn (Builder $classification): Builder => $classification->onlyIt());
         } elseif (($filters['asset_type'] ?? null) === 'Sarpras') {
-            $query->whereDoesntHave('assetCode.classification', fn (Builder $classification): Builder => $classification->where('name', 'Alat IT'));
+            $query->whereDoesntHave('assetCode.classification', fn (Builder $classification): Builder => $classification->onlyIt());
         }
 
         $locationId = $filters['asset_location_id'] ?? $filters['location_id'] ?? null;
@@ -127,7 +112,6 @@ class AssetRepository
     public function search(int $locationId, ?string $search): Collection
     {
         return Asset::query()
-            ->visibleTo(auth()->user())
             ->with(['assetCode.classification', 'assetCode.location', 'assetCode.item'])
             ->whereHas('assetCode', fn (Builder $query): Builder => $query->where('asset_location_id', $locationId))
             ->when(

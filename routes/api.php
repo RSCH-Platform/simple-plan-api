@@ -86,40 +86,74 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::patch('notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
 
         Route::get('assets/generate-number', [AssetController::class, 'previewCode'])
+            ->middleware('permission:assets-create')
             ->name('assets.generate-number');
         Route::get('assets/search', [AssetController::class, 'search'])
             ->middleware('permission:tickets-create')
             ->name('assets.search');
         Route::get('assets/uid/{uid}', [AssetController::class, 'showByUid'])
+            ->middleware('permission:assets-read')
             ->name('assets.show-by-uid');
-        Route::apiResource('assets', AssetController::class);
-        Route::post('assets/{asset}', [AssetController::class, 'update'])->name('assets.update.post');
+        Route::get('assets', [AssetController::class, 'index'])
+            ->middleware('permission:assets-read')
+            ->name('assets.index');
+        Route::post('assets', [AssetController::class, 'store'])
+            ->middleware('permission:assets-create')
+            ->name('assets.store');
+        Route::get('assets/{asset}', [AssetController::class, 'show'])
+            ->middleware('permission:assets-read')
+            ->name('assets.show');
+        Route::match(['put', 'patch'], 'assets/{asset}', [AssetController::class, 'update'])
+            ->middleware('permission:assets-update')
+            ->name('assets.update');
+        Route::post('assets/{asset}', [AssetController::class, 'update'])
+            ->middleware('permission:assets-update')
+            ->name('assets.update.post');
+        Route::delete('assets/{asset}', [AssetController::class, 'destroy'])
+            ->middleware('permission:assets-delete')
+            ->name('assets.destroy');
 
-        // Daftar dan detail master data tersedia bagi user login sesuai AssetPolicy.
-        Route::get('asset-classifications', [AssetClassificationController::class, 'index'])->name('asset-classifications.index');
-        Route::get('asset-classifications/{asset_classification}', [AssetClassificationController::class, 'show'])->name('asset-classifications.show');
-        Route::get('asset-locations', [AssetLocationController::class, 'index'])->name('asset-locations.index');
-        Route::get('asset-locations/{asset_location}', [AssetLocationController::class, 'show'])->name('asset-locations.show');
-        Route::get('asset-items', [AssetItemController::class, 'index'])->name('asset-items.index');
-        Route::get('asset-items/{asset_item}', [AssetItemController::class, 'show'])->name('asset-items.show');
+        Route::middleware('permission:asset-masters-read')->group(function (): void {
+            Route::get('asset-classifications', [AssetClassificationController::class, 'index'])->name('asset-classifications.index');
+            Route::get('asset-classifications/{asset_classification}', [AssetClassificationController::class, 'show'])->name('asset-classifications.show');
+            Route::get('asset-locations', [AssetLocationController::class, 'index'])->name('asset-locations.index');
+            Route::get('asset-locations/{asset_location}', [AssetLocationController::class, 'show'])->name('asset-locations.show');
+            Route::get('asset-items', [AssetItemController::class, 'index'])->name('asset-items.index');
+            Route::get('asset-items/{asset_item}', [AssetItemController::class, 'show'])->name('asset-items.show');
+        });
 
-        // Perubahan master data tetap dibatasi untuk role internal.
-        Route::middleware('role:super_admin|super-admin|manajemen|management|petugas_tik|petugas-tik|petugas_sarpras|petugas-sarpras|koordinator_sarpras|koordinator-sarpras')->group(function (): void {
+        Route::middleware('permission:asset-masters-manage')->group(function (): void {
             Route::apiResource('asset-classifications', AssetClassificationController::class)->only(['store', 'update']);
             Route::apiResource('asset-locations', AssetLocationController::class)->only(['store', 'update']);
             Route::apiResource('asset-items', AssetItemController::class)->only(['store', 'update']);
         });
 
         Route::get('/assets/{asset}/qr', [AssetQrCodeController::class, 'show'])
+            ->middleware('permission:assets-read')
             ->name('assets.qr');
         Route::get('/assets/{asset}/label', [AssetLabelController::class, 'show'])
+            ->middleware('permission:assets-print-label')
             ->name('assets.label');
         Route::post('asset-label-exports', [AssetLabelExportController::class, 'store'])
+            ->middleware('permission:assets-print-label')
             ->name('asset-label-exports.store');
 
         // Alias untuk inventories
-        Route::apiResource('inventories', AssetController::class)
-            ->parameters(['inventories' => 'asset']);
+        Route::get('inventories', [AssetController::class, 'index'])
+            ->middleware('permission:assets-read')
+            ->name('inventories.index');
+        Route::post('inventories', [AssetController::class, 'store'])
+            ->middleware('permission:assets-create')
+            ->name('inventories.store');
+        Route::get('inventories/{asset}', [AssetController::class, 'show'])
+            ->middleware('permission:assets-read')
+            ->name('inventories.show');
+        Route::match(['put', 'patch'], 'inventories/{asset}', [AssetController::class, 'update'])
+            ->middleware('permission:assets-update')
+            ->name('inventories.update');
+        Route::delete('inventories/{asset}', [AssetController::class, 'destroy'])
+            ->middleware('permission:assets-delete')
+            ->name('inventories.destroy');
 
         // Modul Maintenance: Dilarang untuk role 'user'
         Route::middleware('role:super_admin|super-admin|koordinator_sarpras|koordinator-sarpras|petugas_tik|petugas-tik|petugas_sarpras|petugas-sarpras|manajemen|management')->group(function (): void {
@@ -355,5 +389,3 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->name('units.destroy');
     });
 });
-
-Route::middleware('auth:sanctum')->get('inventories', [AssetController::class, 'index']);

@@ -12,28 +12,9 @@ use Illuminate\Validation\Rule;
 
 class AssetLabelController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
-    {
-        //
-    }
-
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
-    {
-        //
-    }
-
-    /**
-     * Display the specified resource.
-     */
     public function show(Request $request, Asset $asset, AssetLabelService $service): Response
     {
-        Gate::authorize('view', $asset);
+        Gate::authorize('printLabel', $asset);
 
         $validated = $request->validate([
             'format' => [
@@ -61,10 +42,6 @@ class AssetLabelController extends Controller
         $format = $validated['format'] ?? 'html';
         $widthMm = (float) ($validated['width_mm'] ?? 50);
         $heightMm = (float) ($validated['height_mm'] ?? 60);
-
-        if ($format !== 'html') {
-            Gate::authorize('printLabel', $asset);
-        }
 
         $headers = [
             'Cache-Control' => 'private, no-store',
@@ -103,21 +80,5 @@ class AssetLabelController extends Controller
                 'Content-Disposition' => 'inline',
             ])
         );
-    }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, Asset $asset)
-    {
-        //
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(Asset $asset)
-    {
-        //
     }
 }

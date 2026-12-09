@@ -33,6 +33,24 @@ class RoleSeeder extends Seeder
             $reportPermissions[] = $report.'-reports-export';
         }
 
+        $inventoryCoordinatorPermissions = [
+            'assets-read',
+            'assets-create',
+            'assets-update',
+            'assets-delete',
+            'assets-print-label',
+            'asset-masters-read',
+            'asset-masters-manage',
+        ];
+
+        $inventoryOfficerPermissions = [
+            'assets-read',
+            'assets-update',
+            'assets-print-label',
+            'asset-masters-read',
+            'asset-masters-manage',
+        ];
+
         $rolePermissions = [
             'koordinator-sarpras' => [
                 'users-access',
@@ -42,24 +60,31 @@ class RoleSeeder extends Seeder
                 'tickets-reject',
                 'tickets-assign',
                 'tickets-handle',
+                ...$inventoryCoordinatorPermissions,
             ],
             'petugas-tik' => [
                 'tickets-access',
                 'tickets-create',
                 'tickets-handle',
+                ...$inventoryOfficerPermissions,
             ],
             'petugas-sarpras' => [
                 'tickets-access',
                 'tickets-create',
                 'tickets-handle',
+                ...$inventoryOfficerPermissions,
             ],
             'user' => [
                 'tickets-access',
                 'tickets-create',
+                'assets-read',
+                'asset-masters-read',
             ],
             'management' => [
                 'tickets-access',
                 'tickets-create',
+                'assets-read',
+                'asset-masters-read',
             ],
         ];
 
@@ -79,6 +104,9 @@ class RoleSeeder extends Seeder
                     default => [],
                 },
             ));
+            if (in_array($roleName, ['petugas-tik', 'petugas-sarpras'], true)) {
+                $role->revokePermissionTo(['assets-create', 'assets-delete']);
+            }
         }
 
         foreach (Role::where('name', '!=', 'super-admin')->get() as $role) {

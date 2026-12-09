@@ -4,6 +4,8 @@ namespace App\Http\Requests;
 
 use App\Enums\AssetCondition;
 use App\Enums\AssetStatus;
+use App\Models\AssetClassification;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -11,7 +13,25 @@ class StoreAssetRequest extends FormRequest
 {
     public function authorize(): bool
     {
+        $user = $this->user();
+        if (! $user || ! $user->can('assets-create')) {
+            return false;
+        }
+
+        $classificationId = $this->input('asset_classification_id');
+        if (is_numeric($classificationId)) {
+            $classification = AssetClassification::query()->find((int) $classificationId);
+            if ($classification !== null && ! $classification->canBeAccessedBy($user)) {
+                return false;
+            }
+        }
+
         return true;
+    }
+
+    protected function failedAuthorization(): void
+    {
+        throw new AuthorizationException('Anda tidak memiliki izin untuk menambahkan aset pada klasifikasi ini.');
     }
 
     public function rules(): array

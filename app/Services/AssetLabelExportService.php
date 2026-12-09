@@ -19,7 +19,8 @@ class AssetLabelExportService
     /** @param array<string, mixed> $selection */
     public function generatePdf(array $selection, float $widthMm, float $heightMm): string
     {
-        Gate::authorize('viewAny', Asset::class);
+        $user = auth()->user() ?? request()?->user();
+        abort_unless($user && $user->can('assets-print-label'), 403, 'Anda tidak memiliki izin untuk mencetak label aset.');
 
         $allFiltered = ($selection['selection_mode'] ?? 'selected') === 'all_filtered';
         $assets = $allFiltered

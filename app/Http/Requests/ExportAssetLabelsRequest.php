@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -11,7 +12,12 @@ class ExportAssetLabelsRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->can('assets-print-label') ?? false;
+    }
+
+    protected function failedAuthorization(): void
+    {
+        throw new AuthorizationException('Anda tidak memiliki izin untuk mencetak label aset.');
     }
 
     protected function prepareForValidation(): void
