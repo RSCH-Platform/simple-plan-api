@@ -256,6 +256,7 @@ Mengambil detail satu jadwal pemeliharaan aset beserta relasi lengkap (informasi
         "proof_photo_original_name": "foto_pemeliharaan.jpg",
         "proof_photo_mime_type": "image/jpeg",
         "proof_photo_size": 245760,
+        "photo_url": "https://simple-plan.internal/storage/local/maintenance_photos/abc123xyz.jpg?expires=1790985600&signature=example",
         "created_at": "2026-10-28T10:15:00.000000Z",
         "updated_at": "2026-10-28T10:15:00.000000Z"
       }
@@ -320,7 +321,7 @@ Petugas yang ditugaskan mengirimkan bukti dan catatan hasil pemeliharaan yang te
 
 **Mekanisme Otomatis oleh Backend:**
 1. Memvalidasi bahwa user login (`auth()->id()`) sama dengan `assigned_officer_id` pada jadwal. Jika berbeda, sistem melempar error `403 Forbidden`.
-2. Menyimpan file gambar bukti ke disk publik di direktori `maintenance_photos/`.
+2. Menyimpan file gambar bukti ke disk default di direktori `maintenance_photos/`. URL foto pada riwayat dibuat sementara saat respons diminta.
 3. Mengunci transaksi database (`DB::transaction`):
    - Membuat rekaman baru di tabel `asset_maintenance_logs` dengan `scheduled_date` berisi tanggal jadwal yang baru saja dieksekusi.
    - Menghitung tanggal jadwal berikutnya (`next_scheduled_date`) via `AssetMaintenanceService::calculateNextScheduledDate()` secara akurat dari tanggal jadwal lama guna mencegah pergeseran jadwal (*schedule drift*).

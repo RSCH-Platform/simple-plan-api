@@ -35,9 +35,20 @@ class DomainPermissionSeeder extends Seeder
         $create('design-reports-read');
         $create('design-reports-export');
 
+        $create('assets-read');
+        $create('assets-create');
+        $create('assets-update');
+        $create('assets-delete');
+        $create('assets-print-label');
+        $create('asset-masters-read');
+        $create('asset-masters-manage');
+
         foreach (['helpdesk', 'inventory', 'maintenance'] as $report) {
             $create($report.'-reports-read');
             $create($report.'-reports-export');
         }
+
+        $create('restores-access');
+        $create('restores-create');
     }
 }

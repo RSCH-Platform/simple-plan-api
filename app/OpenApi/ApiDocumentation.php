@@ -31,6 +31,7 @@ use OpenApi\Annotations as OA;
  * @OA\Tag(name="Roles", description="Role and permission management")
  * @OA\Tag(name="Units", description="Unit management")
  * @OA\Tag(name="Backups", description="MySQL and MinIO backup management")
+ * @OA\Tag(name="Backup & Restore", description="Restore requests from backup archives")
  * @OA\Tag(name="Impersonation", description="Sanctum token impersonation")
  * @OA\Tag(name="Notifications", description="Notification and activity summary")
  * @OA\Tag(name="Assets", description="Asset lookup")
@@ -38,6 +39,27 @@ use OpenApi\Annotations as OA;
  * @OA\Tag(name="Helpdesk", description="Helpdesk TIK and Sarpras tickets")
  * @OA\Tag(name="Reports", description="Statistik dan laporan")
  * @OA\Tag(name="Design Graphic", description="Graphic design requests and workflow")
+ *
+ * @OA\Schema(
+ *     schema="RestoreHistory",
+ *     type="object",
+ *     required={"id","backup_history_id","safety_backup_history_id","status","current_step","performed_by","started_at","finished_at","failure_message","rollback_status","rollback_failure_message","created_at"},
+ *
+ *     @OA\Property(property="id", type="integer"),
+ *     @OA\Property(property="backup_history_id", type="integer"),
+ *     @OA\Property(property="safety_backup_history_id", type="integer", nullable=true),
+ *     @OA\Property(property="backup_source", type="object", description="Source backup details on list responses"),
+ *     @OA\Property(property="safety_backup", type="object", nullable=true, description="Safety backup details on list responses, or null before creation"),
+ *     @OA\Property(property="status", type="string", enum={"pending","processing","success","failed"}),
+ *     @OA\Property(property="current_step", type="string", nullable=true, enum={"validating_archive","preparing_restore","creating_safety_backup","restoring_database","restoring_minio","restoring_local_storage","verifying_restore","rolling_back","finalizing"}),
+ *     @OA\Property(property="performed_by", type="object", nullable=true, description="Historical user identity from the stored name snapshot", @OA\Property(property="id", type="integer", nullable=true), @OA\Property(property="name", type="string")),
+ *     @OA\Property(property="started_at", type="string", format="date-time", nullable=true),
+ *     @OA\Property(property="finished_at", type="string", format="date-time", nullable=true),
+ *     @OA\Property(property="failure_message", type="string", nullable=true),
+ *     @OA\Property(property="rollback_status", type="string", nullable=true, enum={"processing","success","failed"}),
+ *     @OA\Property(property="rollback_failure_message", type="string", nullable=true),
+ *     @OA\Property(property="created_at", type="string", format="date-time")
+ * )
  *
  * @OA\Schema(
  *     schema="DashboardResponse",
@@ -82,7 +104,7 @@ use OpenApi\Annotations as OA;
  *     @OA\Property(property="name", type="string", example="Dr. Rani"),
  *     @OA\Property(property="email", type="string", nullable=true, example="rani@hospital.com"),
  *     @OA\Property(property="nip", type="string", nullable=true, example="19801234567754"),
- *     @OA\Property(property="avatar", type="string", nullable=true, example="https://example.com/avatar.jpg"),
+ *     @OA\Property(property="avatar", type="string", nullable=true, description="Temporary URL generated from the avatar object key on the default filesystem disk.", example="https://example.com/avatar.jpg"),
  *     @OA\Property(property="email_verified_at", type="string", nullable=true, format="date-time", example="2026-09-24T10:00:00Z"),
  *     @OA\Property(property="jabatan", type="string", nullable=true, example="Dokter Kandungan"),
  *     @OA\Property(property="no_hp", type="string", nullable=true, example="081234567890"),
@@ -260,8 +282,24 @@ use OpenApi\Annotations as OA;
  *     @OA\Property(property="condition", type="string", example="Baik"),
  *     @OA\Property(property="warranty_until", type="string", format="date", nullable=true, example="2028-12-31"),
  *     @OA\Property(property="notes", type="string", nullable=true, example="Kondisi baik."),
- *     @OA\Property(property="calibration_document", type="object", nullable=true),
- *     @OA\Property(property="invoice_document", type="object", nullable=true),
+ *     @OA\Property(
+ *         property="calibration_document",
+ *         type="object",
+ *         nullable=true,
+ *         @OA\Property(property="original_name", type="string", nullable=true),
+ *         @OA\Property(property="mime_type", type="string", nullable=true),
+ *         @OA\Property(property="size", type="integer", nullable=true),
+ *         @OA\Property(property="url", type="string", format="uri", nullable=true, description="Temporary signed URL from the configured filesystem disk (included on asset detail response).")
+ *     ),
+ *     @OA\Property(
+ *         property="invoice_document",
+ *         type="object",
+ *         nullable=true,
+ *         @OA\Property(property="original_name", type="string", nullable=true),
+ *         @OA\Property(property="mime_type", type="string", nullable=true),
+ *         @OA\Property(property="size", type="integer", nullable=true),
+ *         @OA\Property(property="url", type="string", format="uri", nullable=true, description="Temporary signed URL from the configured filesystem disk (included on asset detail response).")
+ *     ),
  *     @OA\Property(property="created_at", type="string", format="date-time", nullable=true),
  *     @OA\Property(property="updated_at", type="string", format="date-time", nullable=true),
  *     @OA\Property(property="histories", type="array", @OA\Items(ref="#/components/schemas/AssetHistory"), nullable=true),
@@ -281,7 +319,7 @@ use OpenApi\Annotations as OA;
  *     @OA\Property(property="work_description", type="string", nullable=true, example="Pembersihan debu kipas dan pergantian thermal paste"),
  *     @OA\Property(property="maintenance_result", type="string", nullable=true, example="Suhu laptop kembali dingin dan stabil"),
  *     @OA\Property(property="post_maintenance_condition", type="string", enum={"Baik","Rusak Ringan","Rusak Berat"}, nullable=true, example="Baik"),
- *     @OA\Property(property="photo_url", type="string", format="uri", nullable=true, example="http://localhost:8000/storage/maintenance_photos/bukti.jpg")
+ *     @OA\Property(property="photo_url", type="string", format="uri", nullable=true, description="Temporary URL generated at runtime from the proof photo object key on the default filesystem disk.", example="https://simple-plan.internal/storage/local/maintenance_photos/bukti.jpg?expires=1790985600&signature=example")
  * )
  *
  * @OA\Schema(
@@ -1262,11 +1300,14 @@ class ApiDocumentation
      *     path="/users",
      *     tags={"Users"},
      *     summary="List users",
+     *     description="Paginated users, including inactive accounts. filter[search] matches name, NIP, or role name. filter[role] matches a role name exactly (hyphen and underscore variants accepted).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(ref="#/components/parameters/PageParam"),
      *     @OA\Parameter(ref="#/components/parameters/PerPageParam"),
-     *     @OA\Parameter(name="filter[search]", in="query", description="Search by name, email, or NIP", @OA\Schema(type="string")),
+     *     @OA\Parameter(name="filter[search]", in="query", description="Search by name, NIP, or role name", @OA\Schema(type="string")),
+     *     @OA\Parameter(name="filter[role]", in="query", description="Filter by exact role name", @OA\Schema(type="string", example="petugas-tik")),
+     *     @OA\Parameter(name="filter[status_user]", in="query", description="Filter by account status", @OA\Schema(type="string", enum={"Aktif", "Nonaktif"})),
      *     @OA\Parameter(name="filter[unit_id]", in="query", description="Filter by unit ID", @OA\Schema(type="integer")),
      *     @OA\Parameter(ref="#/components/parameters/IncludeParam"),
      *     @OA\Parameter(name="sort", in="query", @OA\Schema(type="string", example="-created_at")),
@@ -1342,18 +1383,21 @@ class ApiDocumentation
      * @OA\Get(
      *     path="/users/search",
      *     tags={"Users"},
-     *     summary="Search users by name",
-     *     operationId="searchUsersByName",
+     *     summary="Search users by name and/or role",
+     *     description="Returns only active users (status active and status_user Aktif). At least one of name or role is required; both filters apply when provided.",
+     *     operationId="searchUsers",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(
      *         name="name",
      *         in="query",
-     *         required=true,
+     *         required=false,
      *         description="Full or partial user name",
      *
      *         @OA\Schema(type="string", minLength=1, maxLength=255, example="Rani")
      *     ),
+     *
+     *     @OA\Parameter(name="role", in="query", required=false, description="Exact role name; name or role is required", @OA\Schema(type="string", minLength=1, maxLength=255, example="petugas-tik")),
      *
      *     @OA\Response(
      *         response=200,
@@ -1740,7 +1784,7 @@ class ApiDocumentation
      *
      *     @OA\Parameter(name="page", in="query", @OA\Schema(type="integer", minimum=1)),
      *     @OA\Parameter(name="per_page", in="query", @OA\Schema(type="integer", minimum=1, maximum=100)),
-     *     @OA\Parameter(name="type", in="query", @OA\Schema(type="string", enum={"manual","automatic"})),
+     *     @OA\Parameter(name="type", in="query", @OA\Schema(type="string", enum={"manual","automatic","safety"})),
      *     @OA\Parameter(name="status", in="query", @OA\Schema(type="string", enum={"pending","processing","success","failed"})),
      *     @OA\Parameter(name="date_from", in="query", @OA\Schema(type="string", format="date")),
      *     @OA\Parameter(name="date_to", in="query", @OA\Schema(type="string", format="date")),
@@ -1765,6 +1809,68 @@ class ApiDocumentation
      * )
      */
     public function backupsStore(): void {}
+
+    /**
+     * @OA\Post(
+     *     path="/restores",
+     *     tags={"Backup & Restore"},
+     *     summary="Queue a restore from a backup archive (Super Admin)",
+     *     description="Requires restores-create permission. The archive must use a supported restore format and match the current migrations. Restore runs on the backups queue. Active operations or an unsafe recovery state cause a conflict.",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\RequestBody(required=true, @OA\JsonContent(required={"backup_history_id","confirmation"}, @OA\Property(property="backup_history_id", type="integer", minimum=1), @OA\Property(property="confirmation", type="string", enum={"RESTORE"}))),
+     *
+     *     @OA\Response(response=202, description="Restore queued", @OA\JsonContent(required={"message","data"}, @OA\Property(property="message", type="string", example="Restore berhasil dimasukkan ke antrean."), @OA\Property(property="data", ref="#/components/schemas/RestoreHistory"))),
+     *     @OA\Response(response=401, description="Unauthenticated"),
+     *     @OA\Response(response=403, description="Super Admin and restores-create permission required"),
+     *     @OA\Response(response=404, description="Backup history or archive not found"),
+     *     @OA\Response(response=409, description="Invalid source backup, active operation, or unsafe recovery state"),
+     *     @OA\Response(response=422, description="Invalid input or confirmation is not RESTORE"),
+     *     @OA\Response(response=500, description="Failed to queue restore")
+     * )
+     */
+    public function restoresStore(): void {}
+
+    /**
+     * @OA\Get(
+     *     path="/restores",
+     *     tags={"Backup & Restore"},
+     *     summary="List restore history (Super Admin)",
+     *     description="Requires restores-access permission. Results are ordered by newest creation time and ID. Date filters use the Asia/Jakarta timezone. User identity comes from the stored name snapshot.",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\Parameter(name="page", in="query", @OA\Schema(type="integer", minimum=1, default=1)),
+     *     @OA\Parameter(name="per_page", in="query", @OA\Schema(type="integer", minimum=1, maximum=100, default=15)),
+     *     @OA\Parameter(name="status", in="query", @OA\Schema(type="string", enum={"pending","processing","success","failed"})),
+     *     @OA\Parameter(name="backup_history_id", in="query", @OA\Schema(type="integer", minimum=1)),
+     *     @OA\Parameter(name="start_date", in="query", description="Inclusive creation date in Asia/Jakarta", @OA\Schema(type="string", format="date")),
+     *     @OA\Parameter(name="end_date", in="query", description="Inclusive creation date in Asia/Jakarta; must be on or after start_date", @OA\Schema(type="string", format="date")),
+     *
+     *     @OA\Response(response=200, description="Paginated restore history", @OA\JsonContent(required={"data","links","meta"}, @OA\Property(property="data", type="array", @OA\Items(ref="#/components/schemas/RestoreHistory")), @OA\Property(property="links", type="object"), @OA\Property(property="meta", type="object"))),
+     *     @OA\Response(response=401, description="Unauthenticated"),
+     *     @OA\Response(response=403, description="Super Admin and restores-access permission required"),
+     *     @OA\Response(response=422, description="Invalid filters or pagination")
+     * )
+     */
+    public function restoresIndex(): void {}
+
+    /**
+     * @OA\Get(
+     *     path="/restores/{id}",
+     *     tags={"Backup & Restore"},
+     *     summary="Get restore status and details (Super Admin)",
+     *     description="Requires restores-access permission. This endpoint remains reachable during maintenance mode for polling; Sanctum authentication and Super Admin authorization still apply. User identity comes from the stored name snapshot.",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer", minimum=1)),
+     *
+     *     @OA\Response(response=200, description="Restore history with source and safety backup details", @OA\JsonContent(required={"data"}, @OA\Property(property="data", ref="#/components/schemas/RestoreHistory"))),
+     *     @OA\Response(response=401, description="Unauthenticated"),
+     *     @OA\Response(response=403, description="Super Admin and restores-access permission required"),
+     *     @OA\Response(response=404, description="Restore history not found")
+     * )
+     */
+    public function restoresShow(): void {}
 
     /**
      * @OA\Get(
@@ -3068,12 +3174,12 @@ class ApiDocumentation
      *         @OA\Property(property="asset_classification_id", type="integer"),
      *         @OA\Property(property="asset_location_id", type="integer"),
      *         @OA\Property(property="asset_item_id", type="integer"),
-     *         @OA\Property(property="purchase_year", type="integer"),
-     *         @OA\Property(property="serial_number", type="string", nullable=true),
-     *         @OA\Property(property="brand", type="string", nullable=true, maxLength=100),
-     *         @OA\Property(property="model_specification", type="string", nullable=true, maxLength=100),
-     *         @OA\Property(property="detail_item", type="string", nullable=true, example="Lab"),
-     *         @OA\Property(property="location_detail", type="string", nullable=true, maxLength=100),
+     *         @OA\Property(property="purchase_year", type="integer", nullable=true),
+     *         @OA\Property(property="serial_number", type="string", nullable=true, maxLength=255),
+     *         @OA\Property(property="brand", type="string", nullable=true, maxLength=255),
+     *         @OA\Property(property="model_specification", type="string", nullable=true, maxLength=255),
+     *         @OA\Property(property="detail_item", type="string", nullable=true, maxLength=255, example="Lab"),
+     *         @OA\Property(property="location_detail", type="string", nullable=true, maxLength=255),
      *         @OA\Property(property="status", type="string", enum={"Digunakan", "Tidak Digunakan", "Rusak", "Dipinjam"}),
      *         @OA\Property(property="condition", type="string", enum={"Baik", "Rusak Ringan", "Rusak Berat"}),
      *         @OA\Property(property="warranty_until", type="string", format="date", nullable=true),
@@ -3135,11 +3241,11 @@ class ApiDocumentation
      *         @OA\Property(property="asset_location_id", type="integer", nullable=true),
      *         @OA\Property(property="asset_item_id", type="integer", nullable=true),
      *         @OA\Property(property="purchase_year", type="integer", nullable=true),
-     *         @OA\Property(property="serial_number", type="string", nullable=true),
-     *         @OA\Property(property="brand", type="string", nullable=true, maxLength=100),
-     *         @OA\Property(property="model_specification", type="string", nullable=true, maxLength=100),
-     *         @OA\Property(property="detail_item", type="string", nullable=true, example="Lab"),
-     *         @OA\Property(property="location_detail", type="string", nullable=true, maxLength=100),
+     *         @OA\Property(property="serial_number", type="string", nullable=true, maxLength=255),
+     *         @OA\Property(property="brand", type="string", nullable=true, maxLength=255),
+     *         @OA\Property(property="model_specification", type="string", nullable=true, maxLength=255),
+     *         @OA\Property(property="detail_item", type="string", nullable=true, maxLength=255, example="Lab"),
+     *         @OA\Property(property="location_detail", type="string", nullable=true, maxLength=255),
      *         @OA\Property(property="status", type="string", enum={"Digunakan", "Tidak Digunakan", "Rusak", "Dipinjam"}, nullable=true),
      *         @OA\Property(property="condition", type="string", enum={"Baik", "Rusak Ringan", "Rusak Berat"}, nullable=true),
      *         @OA\Property(property="warranty_until", type="string", format="date", nullable=true),

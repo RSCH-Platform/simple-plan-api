@@ -105,6 +105,7 @@ test('pengguna yang diiainkan dapat melihat detail riwayat backup', function ():
     $history = BackupHistory::create([
         'type' => 'manual',
         'performed_by_id' => $actor->id,
+        'performed_by_name' => $actor->name,
         'status' => 'success',
         'file_name' => 'backup-manual.zip',
         'disk' => 'backup',

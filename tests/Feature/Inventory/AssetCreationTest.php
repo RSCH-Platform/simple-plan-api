@@ -7,6 +7,9 @@ use App\Models\AssetClassification;
 use App\Models\AssetItem;
 use App\Models\AssetLocation;
 use App\Models\User;
+use Database\Seeders\CorePermissionSeeder;
+use Database\Seeders\DomainPermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -14,6 +17,10 @@ use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    $this->seed([CorePermissionSeeder::class, DomainPermissionSeeder::class, RoleSeeder::class]);
+});
 
 function validAssetPayload(AssetClassification $classification, AssetLocation $location, AssetItem $item): array
 {
@@ -63,20 +70,18 @@ test('super-admin and koordinator-sarpras can create asset', function (string $r
 ]);
 
 test('petugas-tik and petugas-sarpras cannot create asset', function (string $role): void {
-    Role::findOrCreate($role, 'web');
+    $location = AssetLocation::factory()->create();
+    $classIt = AssetClassification::factory()->create(['name' => 'Alat IT']);
+    $classSarpras = AssetClassification::factory()->create(['name' => 'Alat Sarpras']);
+    $itemIt = AssetItem::factory()->create(['asset_classification_id' => $classIt->id]);
+    $itemSarpras = AssetItem::factory()->create(['asset_classification_id' => $classSarpras->id]);
+
     $user = User::factory()->create();
     $user->assignRole($role);
     Sanctum::actingAs($user);
 
-    $classification = AssetClassification::factory()->create();
-    $location = AssetLocation::factory()->create();
-    $item = AssetItem::factory()->create(['asset_classification_id' => $classification->id]);
-
-    $payload = validAssetPayload($classification, $location, $item);
-
-    $response = $this->postJson('/api/v1/assets', $payload);
-
-    $response->assertForbidden();
+    $this->postJson('/api/v1/assets', validAssetPayload($classIt, $location, $itemIt))->assertForbidden();
+    $this->postJson('/api/v1/assets', validAssetPayload($classSarpras, $location, $itemSarpras))->assertForbidden();
 
     $this->assertDatabaseMissing('assets', [
         'serial_number' => 'SN-TEST-001',
@@ -197,14 +202,13 @@ test('inventory validation messages are fully localized to Indonesian', function
             'asset_classification_id',
             'asset_location_id',
             'asset_item_id',
-            'purchase_year',
             'status',
             'condition',
         ])
+        ->assertJsonMissingValidationErrors(['purchase_year'])
         ->assertJsonPath('errors.asset_classification_id.0', 'Klasifikasi aset wajib dipilih.')
         ->assertJsonPath('errors.asset_location_id.0', 'Lokasi aset wajib dipilih.')
         ->assertJsonPath('errors.asset_item_id.0', 'Nama barang wajib dipilih.')
-        ->assertJsonPath('errors.purchase_year.0', 'Tahun pembelian wajib diisi.')
         ->assertJsonPath('errors.status.0', 'Status aset wajib dipilih.')
         ->assertJsonPath('errors.condition.0', 'Kondisi aset wajib dipilih.');
 
@@ -381,4 +385,99 @@ test('update field aset lain tanpa mengirim invoice_document tidak menghapus inv
     expect($asset->invoice_object_key)->toBe($existingKey)
         ->and($asset->invoice_original_name)->toBe('invoice-tetap.pdf');
     Storage::assertExists($existingKey);
+});
+
+test('create aset dengan purchase_year null, kosong, atau "-" menyimpan null dan menghasilkan full_code berakhiran /-', function (mixed $purchaseYearInput): void {
+    Role::findOrCreate('super-admin', 'web');
+    $user = User::factory()->create();
+    $user->assignRole('super-admin');
+    Sanctum::actingAs($user);
+
+    $classification = AssetClassification::create(['code' => 5, 'name' => 'Alat Elektronik']);
+    $location = AssetLocation::create(['code' => 25, 'name' => 'Ruang Farmasi']);
+    $item = AssetItem::create([
+        'asset_classification_id' => $classification->id,
+        'code' => 31,
+        'name' => 'AC Split',
+    ]);
+
+    $payload = validAssetPayload($classification, $location, $item);
+    $payload['purchase_year'] = $purchaseYearInput;
+
+    $response = $this->postJson('/api/v1/assets', $payload);
+
+    $response->assertCreated()
+        ->assertJsonPath('data.purchase_year', null)
+        ->assertJsonPath('data.asset_code.full_code', '5/25/1/31/-');
+
+    $this->assertDatabaseHas('assets', [
+        'id' => $response->json('data.id'),
+        'purchase_year' => null,
+    ]);
+})->with([
+    'null' => [null],
+    'empty string' => [''],
+    'dash' => ['-'],
+]);
+
+test('update aset dapat mengubah purchase_year antara tahun tertentu dan null/"-" serta mencatat riwayat perubahan full_code', function (): void {
+    Role::findOrCreate('super-admin', 'web');
+    $user = User::factory()->create();
+    $user->assignRole('super-admin');
+    Sanctum::actingAs($user);
+
+    $classification = AssetClassification::create(['code' => 5, 'name' => 'Alat Elektronik']);
+    $location = AssetLocation::create(['code' => 25, 'name' => 'Ruang Farmasi']);
+    $item = AssetItem::create([
+        'asset_classification_id' => $classification->id,
+        'code' => 31,
+        'name' => 'AC Split',
+    ]);
+
+    $createPayload = validAssetPayload($classification, $location, $item);
+    $createPayload['purchase_year'] = 2024;
+
+    $createResponse = $this->postJson('/api/v1/assets', $createPayload)->assertCreated();
+    $assetId = $createResponse->json('data.id');
+    expect($createResponse->json('data.asset_code.full_code'))->toBe('5/25/1/31/2024');
+
+    // Update dari 2024 ke "-" (menjadi null)
+    $toNullResponse = $this->putJson("/api/v1/assets/{$assetId}", [
+        'purchase_year' => '-',
+    ]);
+
+    $toNullResponse->assertOk()
+        ->assertJsonPath('data.purchase_year', null)
+        ->assertJsonPath('data.asset_code.full_code', '5/25/2/31/-');
+
+    $this->assertDatabaseHas('assets', [
+        'id' => $assetId,
+        'purchase_year' => null,
+    ]);
+
+    // Update dari null kembali ke 2024
+    $toYearResponse = $this->putJson("/api/v1/assets/{$assetId}", [
+        'purchase_year' => 2024,
+    ]);
+
+    $toYearResponse->assertOk()
+        ->assertJsonPath('data.purchase_year', 2024)
+        ->assertJsonPath('data.asset_code.full_code', '5/25/3/31/2024');
+
+    $this->assertDatabaseHas('assets', [
+        'id' => $assetId,
+        'purchase_year' => 2024,
+    ]);
+
+    $detailResponse = $this->getJson("/api/v1/assets/{$assetId}")->assertOk();
+    $detailResponse
+        ->assertJsonCount(2, 'data.histories')
+        ->assertJsonPath('data.histories.0.old_values.full_code', '5/25/2/31/-')
+        ->assertJsonPath('data.histories.0.new_values.full_code', '5/25/3/31/2024')
+        ->assertJsonPath('data.histories.0.old_values.purchase_year', null)
+        ->assertJsonPath('data.histories.0.new_values.purchase_year', 2024)
+        ->assertJsonPath('data.histories.1.old_values.full_code', '5/25/1/31/2024')
+        ->assertJsonPath('data.histories.1.new_values.full_code', '5/25/2/31/-')
+        ->assertJsonPath('data.histories.1.old_values.purchase_year', 2024)
+        ->assertJsonPath('data.histories.1.new_values.purchase_year', null);
 });

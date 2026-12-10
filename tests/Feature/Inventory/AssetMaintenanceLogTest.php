@@ -12,6 +12,9 @@ use App\Models\AssetLocation;
 use App\Models\AssetMaintenance;
 use App\Models\AssetMaintenanceLog;
 use App\Models\User;
+use Database\Seeders\CorePermissionSeeder;
+use Database\Seeders\DomainPermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -33,6 +36,7 @@ function createMaintenanceLogTestUser(string $role): User
 }
 
 beforeEach(function (): void {
+    $this->seed([CorePermissionSeeder::class, DomainPermissionSeeder::class, RoleSeeder::class]);
     $this->superAdmin = createMaintenanceLogTestUser('super-admin');
     $this->petugasTik = createMaintenanceLogTestUser('petugas-tik');
     $this->petugasLain = createMaintenanceLogTestUser('petugas-tik');
@@ -99,6 +103,14 @@ test('Petugas yang DITUNJUK berhasil submit log beserta upload foto bukti', func
     ]);
 
     Storage::disk('s3')->assertExists($log->proof_photo_object_key);
+
+    $photoUrl = Storage::temporaryUrl(
+        $log->proof_photo_object_key,
+        now()->addMinutes((int) config('filesystems.temporary_url_expiration_minutes', 5)),
+    );
+    $this->getJson("/api/v1/asset-maintenances/{$schedule->id}")
+        ->assertOk()
+        ->assertJsonPath('data.logs.0.photo_url', $photoUrl);
 });
 
 test('Petugas LAIN gagal submit log (403 Forbidden)', function (): void {

@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreAssetLocationRequest;
 use App\Http\Requests\UpdateAssetLocationRequest;
-use App\Models\Asset;
 use App\Models\AssetLocation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,7 +13,7 @@ class AssetLocationController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $this->authorize('viewAny', Asset::class);
+        $this->authorize('viewAny', AssetLocation::class);
         $query = AssetLocation::query();
 
         if ($search = $request->string('search')->trim()->value()) {
@@ -37,7 +36,7 @@ class AssetLocationController extends Controller
 
     public function store(StoreAssetLocationRequest $request): JsonResponse
     {
-        $this->authorize('create', Asset::class);
+        $this->authorize('create', AssetLocation::class);
         $location = AssetLocation::create($request->safe()->only(['name']));
 
         return response()->json([
@@ -48,8 +47,8 @@ class AssetLocationController extends Controller
 
     public function show(string $id): JsonResponse
     {
-        $this->authorize('viewAny', Asset::class);
         $location = AssetLocation::findOrFail($id);
+        $this->authorize('view', $location);
 
         return response()->json([
             'data' => $location,
@@ -58,8 +57,8 @@ class AssetLocationController extends Controller
 
     public function update(UpdateAssetLocationRequest $request, string $id): JsonResponse
     {
-        $this->authorize('create', Asset::class);
         $location = AssetLocation::findOrFail($id);
+        $this->authorize('update', $location);
         $location->update($request->safe()->only(['name']));
 
         return response()->json([

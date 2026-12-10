@@ -40,7 +40,7 @@ class UserController extends Controller
     public function search(SearchUsersRequest $request): AnonymousResourceCollection
     {
         return UserSearchResource::collection(
-            $this->userService->searchUsersByName($request->string('name')->toString())
+            $this->userService->searchUsers($request->input('name'), $request->input('role'))
         );
     }
 

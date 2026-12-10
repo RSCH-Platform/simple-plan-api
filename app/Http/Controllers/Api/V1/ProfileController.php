@@ -65,7 +65,7 @@ class ProfileController extends Controller
             throw $exception;
         }
 
-        if ($newAvatarPath !== null && $avatarPath && ! str_starts_with($avatarPath, 'http')) {
+        if ($newAvatarPath !== null && $avatarPath && ! str_starts_with($avatarPath, 'http') && ! str_starts_with($avatarPath, '/storage/')) {
             try {
                 if (! Storage::disk(Storage::disk('public')->exists($avatarPath) ? 'public' : $disk)->delete($avatarPath)) {
                     report(new RuntimeException('Previous avatar could not be deleted.'));
@@ -108,7 +108,7 @@ class ProfileController extends Controller
         $user->tokens()->delete();
         $user->delete();
 
-        if ($avatarPath && ! str_starts_with($avatarPath, 'http')) {
+        if ($avatarPath && ! str_starts_with($avatarPath, 'http') && ! str_starts_with($avatarPath, '/storage/')) {
             $disk = config('filesystems.default') === 's3' ? 's3' : 'public';
             Storage::disk(Storage::disk('public')->exists($avatarPath) ? 'public' : $disk)->delete($avatarPath);
         }

@@ -11,12 +11,19 @@ use App\Models\AssetLocation;
 use App\Models\AssetMaintenance;
 use App\Models\AssetMaintenanceLog;
 use App\Models\User;
+use Database\Seeders\CorePermissionSeeder;
+use Database\Seeders\DomainPermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    $this->seed([CorePermissionSeeder::class, DomainPermissionSeeder::class, RoleSeeder::class]);
+});
 
 test('asset detail endpoint returns histories ordered by latest', function (): void {
     Role::findOrCreate('super-admin', 'web');
@@ -139,7 +146,7 @@ test('asset index does not include histories to keep list lightweight', function
 });
 
 test('asset detail endpoint returns maintenance_histories ordered from latest to oldest', function (): void {
-    Storage::fake('public');
+    Storage::fake();
     Role::findOrCreate('super-admin', 'web');
     Role::findOrCreate('petugas-tik', 'web');
 
@@ -209,7 +216,7 @@ test('asset detail endpoint returns maintenance_histories ordered from latest to
         ->assertJsonPath('data.maintenance_histories.0.post_maintenance_condition', AssetCondition::LightDamage->value)
         ->assertJsonPath(
             'data.maintenance_histories.0.photo_url',
-            Storage::disk('public')->url('maintenance_photos/bukti-november.jpg')
+            Storage::temporaryUrl('maintenance_photos/bukti-november.jpg', now()->addMinutes((int) config('filesystems.temporary_url_expiration_minutes', 5)))
         )
         ->assertJsonPath('data.maintenance_histories.1.id', $olderLog->id)
         ->assertJsonPath('data.maintenance_histories.1.photo_url', null);

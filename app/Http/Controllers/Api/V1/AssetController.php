@@ -11,6 +11,7 @@ use App\Http\Requests\StoreAssetRequest;
 use App\Http\Requests\UpdateAssetRequest;
 use App\Http\Resources\AssetResource;
 use App\Http\Resources\AssetScanResource;
+use App\Http\Resources\AssetSearchResource;
 use App\Models\Asset;
 use App\Repositories\AssetRepository;
 use App\Services\AssetCodeService;
@@ -40,7 +41,7 @@ class AssetController extends Controller
 
     public function previewCode(Request $request): JsonResponse
     {
-        $this->authorize('viewAny', Asset::class);
+        $this->authorize('create', Asset::class);
 
         $request->validate([
             'asset_classification_id' => 'required|integer|exists:asset_classifications,id',
@@ -112,7 +113,7 @@ class AssetController extends Controller
             ]),
         ]);
 
-        return new AssetResource($asset);
+        return (new AssetResource($asset))->withDocumentUrls();
     }
 
     public function showByUid(string $uid, AssetRepository $assets): AssetScanResource
@@ -157,8 +158,7 @@ class AssetController extends Controller
 
     public function search(SearchAssetsRequest $request): AnonymousResourceCollection
     {
-
-        return AssetResource::collection(
+        return AssetSearchResource::collection(
             $this->assetService->search(
                 $request->integer('location_id'),
                 $request->string('search')->toString() ?: null,

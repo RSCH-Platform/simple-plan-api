@@ -105,8 +105,8 @@ Production dapat menggunakan MinIO melalui S3-compatible Laravel Filesystem:
 FILESYSTEM_DISK=s3
 ```
 
-URL file pada response detail/show ticket dibuat saat runtime sebagai temporary
-URL. Atur masa berlakunya dalam menit melalui
+URL file pada response detail/show ticket, riwayat maintenance, dan avatar dibuat
+saat runtime sebagai temporary URL. Atur masa berlakunya dalam menit melalui
 `FILESYSTEM_TEMPORARY_URL_EXPIRATION_MINUTES`.
 Disk local dan S3/MinIO harus mendukung temporary URL; bucket production tetap
 private dan tidak memerlukan penyimpanan URL permanen di database.
@@ -214,7 +214,7 @@ container terpisah:
 
 ```bash
 ./vendor/bin/sail artisan schedule:work
-./vendor/bin/sail artisan queue:work backup --queue=backups --timeout=3600 --tries=1
+./vendor/bin/sail artisan queue:work backup --queue=backups --timeout=14400 --tries=1
 ```
 
 Di production, kelola scheduler dan worker dengan process manager agar keduanya
@@ -263,7 +263,9 @@ BACKUP_AWS_BUCKET=simple-plan-backups
 # Opsional: simpan password di environment jika arsip perlu dienkripsi.
 # BACKUP_ARCHIVE_PASSWORD=
 # BACKUP_JOB_TIMEOUT=3600
-# BACKUP_QUEUE_RETRY_AFTER=3660
+# RESTORE_JOB_TIMEOUT=14400
+# RESTORE_QUIESCE_TIMEOUT=120
+# BACKUP_QUEUE_RETRY_AFTER=14700
 ```
 
 Disk `backup` memakai `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
@@ -277,35 +279,52 @@ aplikasi sementara, serta ZIP. Direktori ini bukan tujuan akhir arsip.
 Job menolak konfigurasi dengan disk default selain `s3` agar upload aplikasi
 yang tersimpan pada disk default tidak diam-diam terlewat.
 
-Job backup memakai Spatie untuk membuat satu ZIP yang berisi dump MySQL,
-`backup-metadata.json`, seluruh objek bucket aplikasi di bawah path
-`minio/{object_key}`, serta file lokal disk `public` di bawah
-`storage/app/public/` (termasuk avatar lama). `backup-metadata.json` mencatat jumlah
-file lokal dan objek MinIO; `file_count` adalah jumlah keduanya. File MinIO
-dipindahkan dengan stream ke direktori temporary sebelum ZIP dibuat. Hasil
-proses dicatat di `backup_histories`.
+Spatie membuat satu ZIP berformat 2 dengan dua SQL dump dari MySQL yang sama:
+`mysql_application` mencakup tabel aplikasi selain tabel operasional/runtime,
+sedangkan `mysql_operational` mencakup `backup_histories`, `backup_settings`,
+`restore_histories`, `migrations`, dan `failed_jobs`. Data queue, cache, session,
+dan token tidak dicadangkan; struktur tabelnya dibuat ulang melalui migration.
+ZIP juga memuat objek MinIO di `minio/`, file lokal di `storage/app/public/`,
+dan `backup-metadata.json` berisi path dump, daftar migration, dan jumlah file.
+Kedua dump, metadata, path, dan jumlah file diverifikasi sebelum penyimpanan.
+Arsip lama tetap dapat diakses melalui API backup, tetapi tidak didukung untuk
+restore API.
+Restore memerlukan `mysql` client pada host aplikasi untuk mengimpor SQL dump
+aplikasi. Client memakai koneksi MySQL yang sama dengan aplikasi. User MySQL
+memerlukan izin `LOCK TABLES` untuk melindungi tabel operasional saat import.
 
-Dump MySQL memakai `--single-transaction` untuk snapshot tabel InnoDB.
-MySQL dan MinIO tidak memiliki snapshot atomik bersama; untuk arsip yang harus
-merepresentasikan satu titik waktu lintas keduanya, hentikan sementara operasi
-tulis aplikasi selama backup berjalan atau gunakan prosedur snapshot storage
-yang terkoordinasi di infrastruktur.
+Jangan jalankan migration selama backup, restore, atau rollback berlangsung.
+Di production, hentikan scheduler dan worker terkait secara aman sebelum
+migration. Jangan gunakan `migrate:fresh` di production.
+
+Dump MySQL memakai `--single-transaction`, tetapi dua dump dan MinIO tidak
+berbagi snapshot atomik. Hentikan sementara operasi tulis bila arsip harus
+mewakili satu titik waktu yang sama.
 
 Jalankan worker queue khusus backup, misalnya:
 
 ```bash
-php artisan queue:work backup --queue=backups --timeout=3600 --tries=1
+php artisan queue:work backup --queue=backups --timeout=14400 --tries=1
 ```
 
-`BACKUP_QUEUE_RETRY_AFTER` harus lebih besar daripada `BACKUP_JOB_TIMEOUT` dan
-timeout worker. Nilai defaultnya masing-masing 3660 dan 3600 detik. Pada Sail,
-jalankan worker sebagai proses/container terpisah dari web server. Scheduler
+`BACKUP_QUEUE_RETRY_AFTER` harus lebih besar daripada `RESTORE_JOB_TIMEOUT`
+ditambah 120 detik. Nilai defaultnya 14700 dan 14400 detik; backup biasa tetap
+memiliki timeout 3600 detik. Jangan jalankan worker dengan `--force` saat
+restore. Pada Sail, jalankan worker sebagai proses/container terpisah dari web
+server. Scheduler
 membaca `backup_settings` setiap menit dalam zona Asia/Jakarta; perubahan melalui
 `PUT /api/v1/backup-settings` berlaku pada menit berikutnya tanpa deploy ulang.
 Frekuensi mingguan menggunakan hari 1=Senin sampai 7=Minggu; tanggal bulanan
 dibatasi 1–28. Backup otomatis memakai antrean dan histori yang sama dengan backup
-manual. Gunakan cache bersama seperti `CACHE_STORE=database` atau Redis agar
-penanda jadwal dan lock backup berlaku untuk semua scheduler dan worker.
+manual. Gunakan `CACHE_STORE=database`, `SESSION_DRIVER=database`, dan queue
+database agar lock serta jeda antrean berlaku untuk semua worker.
+RunRestore mengaktifkan maintenance mode, menghentikan antrean sementara, dan
+menunggu job aktif selesai sebelum backup safety. Sebelum menjalankannya,
+hentikan scheduler dan tunggu tugas terjadwal yang sedang berjalan selesai;
+hentikan juga penerimaan request tulis dan
+tunggu request HTTP yang sudah berjalan selesai; maintenance mode tidak
+membatalkan request tersebut. Jika rollback gagal atau worker terhenti, biarkan
+maintenance mode dan antrean tetap berhenti sampai pemulihan diperiksa manual.
 
 Sebelum deployment berisiko, backup data relevan:
 

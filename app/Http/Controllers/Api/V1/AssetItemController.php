@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ListAssetItemsRequest;
 use App\Http\Requests\StoreAssetItemRequest;
 use App\Http\Requests\UpdateAssetItemRequest;
-use App\Models\Asset;
 use App\Models\AssetItem;
 use Illuminate\Http\JsonResponse;
 
@@ -14,7 +13,7 @@ class AssetItemController extends Controller
 {
     public function index(ListAssetItemsRequest $request): JsonResponse
     {
-        $this->authorize('viewAny', Asset::class);
+        $this->authorize('viewAny', AssetItem::class);
         $query = AssetItem::query();
 
         if (($locationId = $request->validated('location_id')) !== null) {
@@ -43,7 +42,7 @@ class AssetItemController extends Controller
 
     public function store(StoreAssetItemRequest $request): JsonResponse
     {
-        $this->authorize('create', Asset::class);
+        $this->authorize('create', AssetItem::class);
         $item = AssetItem::create($request->safe()->only(['asset_classification_id', 'name']));
 
         return response()->json([
@@ -54,8 +53,8 @@ class AssetItemController extends Controller
 
     public function show(string $id): JsonResponse
     {
-        $this->authorize('viewAny', Asset::class);
         $item = AssetItem::findOrFail($id);
+        $this->authorize('view', $item);
 
         return response()->json([
             'data' => $item,
@@ -64,8 +63,8 @@ class AssetItemController extends Controller
 
     public function update(UpdateAssetItemRequest $request, string $id): JsonResponse
     {
-        $this->authorize('create', Asset::class);
         $item = AssetItem::findOrFail($id);
+        $this->authorize('update', $item);
         $item->update($request->safe()->only(['name']));
 
         return response()->json([

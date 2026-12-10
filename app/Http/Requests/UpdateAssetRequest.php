@@ -4,6 +4,9 @@ namespace App\Http\Requests;
 
 use App\Enums\AssetCondition;
 use App\Enums\AssetStatus;
+use App\Models\Asset;
+use App\Models\AssetClassification;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -11,7 +14,43 @@ class UpdateAssetRequest extends FormRequest
 {
     public function authorize(): bool
     {
+        $user = $this->user();
+        if (! $user || ! $user->can('assets-update')) {
+            return false;
+        }
+
+        $asset = $this->route('asset');
+        if ($asset instanceof Asset && ! $user->can('update', $asset)) {
+            return false;
+        }
+
+        $classificationId = $this->input('asset_classification_id');
+        if (is_numeric($classificationId)) {
+            $classification = AssetClassification::query()->find((int) $classificationId);
+            if ($classification !== null && ! $classification->canBeAccessedBy($user)) {
+                return false;
+            }
+        }
+
         return true;
+    }
+
+    protected function failedAuthorization(): void
+    {
+        throw new AuthorizationException('Anda tidak memiliki izin untuk memperbarui aset pada klasifikasi ini.');
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('purchase_year')) {
+            $purchaseYear = $this->input('purchase_year');
+            if (is_string($purchaseYear)) {
+                $trimmed = trim($purchaseYear);
+                if ($trimmed === '' || $trimmed === '-') {
+                    $this->merge(['purchase_year' => null]);
+                }
+            }
+        }
     }
 
     public function rules(): array
@@ -21,12 +60,12 @@ class UpdateAssetRequest extends FormRequest
             'asset_classification_id' => ['sometimes', 'required', 'integer', 'exists:asset_classifications,id'],
             'asset_location_id' => ['sometimes', 'required', 'integer', 'exists:asset_locations,id'],
             'asset_item_id' => ['sometimes', 'required', 'integer', 'exists:asset_items,id'],
-            'serial_number' => ['sometimes', 'nullable', 'string'],
-            'brand' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'model_specification' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'serial_number' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'brand' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'model_specification' => ['sometimes', 'nullable', 'string', 'max:255'],
             'detail_item' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'location_detail' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'purchase_year' => ['sometimes', 'required', 'integer', 'min:1900', 'max:2100'],
+            'location_detail' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'purchase_year' => ['sometimes', 'nullable', 'integer', 'min:1900', 'max:2100'],
             'status' => ['sometimes', 'required', Rule::enum(AssetStatus::class)],
             'condition' => ['sometimes', 'required', Rule::enum(AssetCondition::class)],
             'warranty_until' => ['sometimes', 'nullable', 'date'],
@@ -77,11 +116,11 @@ class UpdateAssetRequest extends FormRequest
             'asset_item_id.required' => 'Nama barang wajib dipilih.',
             'asset_item_id.integer' => 'Nama barang tidak valid.',
             'asset_item_id.exists' => 'Nama barang yang dipilih tidak ditemukan.',
-            'purchase_year.required' => 'Tahun pembelian wajib diisi.',
             'purchase_year.integer' => 'Tahun pembelian harus berupa angka tahun yang valid.',
             'purchase_year.min' => 'Tahun pembelian tidak boleh kurang dari :min.',
             'purchase_year.max' => 'Tahun pembelian tidak boleh lebih dari :max.',
             'serial_number.string' => 'Nomor seri harus berupa teks.',
+            'serial_number.max' => 'Nomor seri tidak boleh lebih dari :max karakter.',
             'brand.string' => 'Merek harus berupa teks.',
             'brand.max' => 'Merek tidak boleh lebih dari :max karakter.',
             'model_specification.string' => 'Model / spesifikasi harus berupa teks.',

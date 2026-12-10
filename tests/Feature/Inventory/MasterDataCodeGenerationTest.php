@@ -5,11 +5,20 @@ use App\Models\AssetClassification;
 use App\Models\AssetItem;
 use App\Models\AssetLocation;
 use App\Models\User;
+use App\Services\AssetCodeService;
+use Database\Seeders\CorePermissionSeeder;
+use Database\Seeders\DomainPermissionSeeder;
+use Database\Seeders\InventoryMasterSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    $this->seed([CorePermissionSeeder::class, DomainPermissionSeeder::class, RoleSeeder::class]);
+});
 
 test('master data models auto-generate pure sequential integer codes', function (): void {
     $class1 = AssetClassification::create(['name' => 'Klasifikasi Pertama']);
@@ -140,4 +149,62 @@ test('asset item name validation is scoped by asset classification', function ()
         'asset_classification_id' => $class2->id,
         'name' => 'Kabel',
     ])->assertCreated();
+});
+
+test('InventoryMasterSeeder seeds 7 official classifications in order, maps IT items to Alat IT, and is idempotent', function (): void {
+    $this->seed(InventoryMasterSeeder::class);
+    $this->seed(InventoryMasterSeeder::class);
+
+    $classifications = AssetClassification::query()
+        ->orderBy('id')
+        ->pluck('name', 'id')
+        ->all();
+
+    expect($classifications)->toBe([
+        1 => 'Tanah',
+        2 => 'Bangunan',
+        3 => 'Alat Sarpras',
+        4 => 'Alat Medis',
+        5 => 'Alat Elektronik',
+        6 => 'Alat IT',
+        7 => 'Kendaraan',
+    ]);
+
+    $alatElektronik = AssetClassification::query()->where('name', 'Alat Elektronik')->firstOrFail();
+    $alatIt = AssetClassification::query()->where('name', 'Alat IT')->firstOrFail();
+
+    expect(AssetItem::query()->where('asset_classification_id', $alatElektronik->id)->count())->toBe(0)
+        ->and(AssetItem::query()->where('asset_classification_id', $alatIt->id)->where('name', 'Komputer Desktop')->exists())->toBeTrue()
+        ->and(AssetItem::query()->where('asset_classification_id', $alatIt->id)->count())->toBe(16);
+});
+
+test('master data models preserve explicitly assigned code on create and updateOrCreate', function (): void {
+    $classification = AssetClassification::create(['code' => 5, 'name' => 'Alat Elektronik']);
+    $location = AssetLocation::updateOrCreate(['code' => 25], ['name' => 'Ruang Radiologi']);
+    $item = AssetItem::updateOrCreate(
+        ['asset_classification_id' => $classification->id, 'code' => 31],
+        ['name' => 'Kulkas Vaksin']
+    );
+
+    expect($classification->code)->toBe(5)
+        ->and($location->code)->toBe(25)
+        ->and($item->code)->toBe(31);
+});
+
+test('AssetCodeService generates dash segment when purchase year is null or empty', function (): void {
+    $classification = AssetClassification::create(['code' => 5, 'name' => 'Alat Elektronik']);
+    $location = AssetLocation::create(['code' => 25, 'name' => 'Ruang Radiologi']);
+    $item = AssetItem::create([
+        'asset_classification_id' => $classification->id,
+        'code' => 31,
+        'name' => 'Kulkas Vaksin',
+    ]);
+
+    $service = app(AssetCodeService::class);
+
+    $generatedNull = $service->generate($classification->id, $location->id, $item->id, null);
+    $generatedYear = $service->generate($classification->id, $location->id, $item->id, 2024);
+
+    expect($generatedNull['full_code'])->toBe('5/25/1/31/-')
+        ->and($generatedYear['full_code'])->toBe('5/25/1/31/2024');
 });

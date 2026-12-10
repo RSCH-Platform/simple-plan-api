@@ -2,11 +2,23 @@
 
 namespace App\Http\Resources;
 
+use App\Models\AssetClassification;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 
 class AssetResource extends JsonResource
 {
+    private bool $includeDocumentUrls = false;
+
+    public function withDocumentUrls(bool $include = true): self
+    {
+        $this->includeDocumentUrls = $include;
+
+        return $this;
+    }
+
     public function toArray(Request $request): array
     {
         return [
@@ -20,7 +32,7 @@ class AssetResource extends JsonResource
                 'location' => $this->assetCode->relationLoaded('location') ? $this->assetCode->location : null,
                 'item' => $this->assetCode->relationLoaded('item') ? $this->assetCode->item : null,
             ]),
-            'asset_type' => $this->assetCode?->classification?->name === 'Alat IT' ? 'TIK' : 'Sarpras',
+            'asset_type' => AssetClassification::isItClassificationName($this->assetCode?->classification?->name) ? 'TIK' : 'Sarpras',
             'detail_item' => $this->detail_item,
             'serial_number' => $this->serial_number,
             'brand' => $this->brand,
@@ -53,7 +65,7 @@ class AssetResource extends JsonResource
     /**
      * Format uploaded asset document metadata consistently.
      *
-     * @return array{original_name: string|null, mime_type: string|null, size: int|null}|null
+     * @return array{original_name: string|null, mime_type: string|null, size: int|null, url?: string|null}|null
      */
     private function formatDocumentMetadata(
         ?string $objectKey,
@@ -65,10 +77,28 @@ class AssetResource extends JsonResource
             return null;
         }
 
-        return [
+        $metadata = [
             'original_name' => $originalName,
             'mime_type' => $mimeType,
             'size' => $size,
         ];
+
+        if ($this->includeDocumentUrls) {
+            $metadata['url'] = $this->generateTemporaryUrl($objectKey);
+        }
+
+        return $metadata;
+    }
+
+    private function generateTemporaryUrl(string $objectKey): ?string
+    {
+        try {
+            return Storage::temporaryUrl(
+                $objectKey,
+                now()->addMinutes((int) config('filesystems.temporary_url_expiration_minutes', 5)),
+            );
+        } catch (RuntimeException) {
+            return null;
+        }
     }
 }

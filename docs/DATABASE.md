@@ -19,7 +19,7 @@ requirement yang sudah disepakati.
 - Tahun di akhir `asset_codes.full_code` berasal dari `assets.purchase_year`. `asset_codes.year` dan `is_assigned` tidak digunakan. Kolom `asset_codes.deleted_at` tersedia, tetapi kode tidak di-soft-delete saat mutasi.
 - Mutasi kode memperbarui record yang sama. `asset_histories.old_values` dan `new_values` menyimpan hanya perubahan, termasuk `full_code` lama dan baru. Kode saat ini maupun kode dalam riwayat tidak boleh terbit ulang.
 - Kode master yang telah dirujuk aset tidak dapat diubah agar kode inventaris yang tersimpan tetap konsisten.
-- Migration Inventory pada tahap development mengasumsikan database kosong; aset contoh dibuat melalui seeder.
+- Migration Inventory pada tahap development mengasumsikan database kosong. Seed default tidak mengisi master maupun aset inventaris. Jalankan `InventoryRealDataSeeder` dan `UserExcelSeeder` secara terpisah setelah file impor masing-masing tersedia; impor inventaris membuat master dari CSV.
 
 ---
 
@@ -196,14 +196,26 @@ Baris pengaturan memakai ID 1. `backup_time` menggunakan zona Asia/Jakarta.
 `day_of_month` dibatasi 1 sampai 28. Field hari/tanggal hanya disimpan untuk
 frekuensi yang sesuai. Scheduler membaca baris ini setiap menit.
 
-`backup_histories` mencatat proses manual atau otomatis melalui `type`, dengan
-`status` pending, processing, success, atau failed. `performed_by_id` boleh
-kosong untuk proses otomatis dan menjadi null jika user dihapus. Lokasi ZIP
+`backup_histories` mencatat proses manual, otomatis, atau safety melalui `type`,
+dengan `status` pending, processing, success, atau failed. `performed_by_id`
+tidak memiliki foreign key ke `users`, sedangkan `performed_by_name` menyimpan
+snapshot nama pelaku. Keduanya boleh kosong untuk proses otomatis. Lokasi ZIP
 disimpan sebagai `disk` dan `object_key`; `file_name` dan `file_size` hanya
 metadata. `started_at`, `finished_at`, dan `failure_message` mencatat hasil
 proses. Proses gagal atau belum selesai boleh tidak memiliki metadata file.
 Setelah ZIP dihapus, `disk` dan `object_key` dikosongkan. Histori tetap berstatus
 success dan `file_name` serta `file_size` tetap menyimpan metadata proses semula.
+
+`restore_histories` menyimpan histori pemulihan dengan referensi wajib ke
+`backup_histories` sumber dan referensi opsional ke backup safety. Kedua relasi
+melarang penghapusan backup yang direferensikan, tanpa cascade delete.
+`performed_by_id` tidak memiliki foreign key ke `users`; identitas historis
+menggunakan `performed_by_name` sebagai snapshot. Status restore adalah pending,
+processing, success, atau failed. `current_step` berisi tahap berjalan dan
+kosong sebelum proses dimulai atau setelah selesai dengan aman.
+`rollback_status` kosong jika rollback tidak dilakukan, atau berisi processing,
+success, atau failed. Pesan kegagalan restore dan rollback disimpan terpisah,
+bersama waktu mulai dan selesai.
 
 ## Fondasi Design Request
 
