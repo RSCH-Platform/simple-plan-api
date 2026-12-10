@@ -37,27 +37,42 @@ class ProfileController extends Controller
             $user->email_verified_at = null;
         }
 
-        if ($request->hasFile('avatar')) {
-            $avatarPath = $user->getRawOriginal('avatar');
-            $newAvatarPath = $request->file('avatar')->store('avatars');
-            if ($newAvatarPath === false) {
-                throw new RuntimeException('Gagal mengunggah avatar.');
-            }
-            $user->avatar = $newAvatarPath;
-        }
+        $avatarPath = $user->getRawOriginal('avatar');
+        $newAvatarPath = null;
+        $disk = config('filesystems.default') === 's3' ? 's3' : 'public';
 
         try {
+            if ($request->hasFile('avatar')) {
+                $newAvatarPath = $request->file('avatar')->store('avatars', $disk);
+                if ($newAvatarPath === false) {
+                    throw new RuntimeException('Avatar could not be stored.');
+                }
+                $user->avatar = $newAvatarPath;
+            }
+
             $user->save();
         } catch (Throwable $exception) {
-            if (isset($newAvatarPath)) {
-                Storage::delete($newAvatarPath);
+            if (is_string($newAvatarPath)) {
+                try {
+                    if (! Storage::disk($disk)->delete($newAvatarPath)) {
+                        report(new RuntimeException('Failed avatar upload could not be cleaned up.'));
+                    }
+                } catch (Throwable $cleanupException) {
+                    report($cleanupException);
+                }
             }
 
             throw $exception;
         }
 
-        if (isset($newAvatarPath) && $avatarPath && ! str_starts_with($avatarPath, 'http') && ! str_starts_with($avatarPath, '/storage/')) {
-            Storage::delete($avatarPath);
+        if ($newAvatarPath !== null && $avatarPath && ! str_starts_with($avatarPath, 'http') && ! str_starts_with($avatarPath, '/storage/')) {
+            try {
+                if (! Storage::disk(Storage::disk('public')->exists($avatarPath) ? 'public' : $disk)->delete($avatarPath)) {
+                    report(new RuntimeException('Previous avatar could not be deleted.'));
+                }
+            } catch (Throwable $exception) {
+                report($exception);
+            }
         }
 
         return (new UserResource($user->load(['roles.permissions', 'unit'])))
@@ -94,7 +109,8 @@ class ProfileController extends Controller
         $user->delete();
 
         if ($avatarPath && ! str_starts_with($avatarPath, 'http') && ! str_starts_with($avatarPath, '/storage/')) {
-            Storage::delete($avatarPath);
+            $disk = config('filesystems.default') === 's3' ? 's3' : 'public';
+            Storage::disk(Storage::disk('public')->exists($avatarPath) ? 'public' : $disk)->delete($avatarPath);
         }
 
         return response()->json([

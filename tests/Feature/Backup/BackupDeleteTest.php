@@ -155,3 +155,33 @@ test('kegagalan menghapus file backup di storage mengembalikan 500', function ()
         'object_key' => $objectKey,
     ]);
 });
+
+test('kegagalan menyimpan perubahan histori tidak menghapus arsip backup', function (): void {
+    actingAsBackupDeleter();
+    $objectKey = 'simple-plan/backup-db-gagal.zip';
+    Storage::disk('backup')->put($objectKey, 'arsip-backup');
+    $history = BackupHistory::create([
+        'type' => 'manual',
+        'status' => 'success',
+        'file_name' => 'backup-db-gagal.zip',
+        'disk' => 'backup',
+        'object_key' => $objectKey,
+        'file_size' => 12,
+    ]);
+
+    BackupHistory::updating(function (BackupHistory $backup): void {
+        if ($backup->object_key === null) {
+            throw new RuntimeException('Database write failed');
+        }
+    });
+
+    $this->deleteJson("/api/v1/backups/{$history->id}")
+        ->assertInternalServerError();
+
+    Storage::disk('backup')->assertExists($objectKey);
+    $this->assertDatabaseHas('backup_histories', [
+        'id' => $history->id,
+        'disk' => 'backup',
+        'object_key' => $objectKey,
+    ]);
+});

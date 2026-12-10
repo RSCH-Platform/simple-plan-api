@@ -28,18 +28,20 @@ class AssetMaintenanceLogController extends Controller
         }
 
         $photoData = [];
+        $photoPath = null;
+        $disk = config('filesystems.default') === 's3' ? 's3' : 'public';
         if ($request->hasFile('photo')) {
             $file = $request->file('photo');
+            $photoPath = $file->store('maintenance_photos', $disk);
+            if ($photoPath === false) {
+                throw new RuntimeException('Maintenance photo could not be stored.');
+            }
             $photoData = [
-                'proof_photo_object_key' => $file->store('maintenance_photos'),
+                'proof_photo_object_key' => $photoPath,
                 'proof_photo_original_name' => $file->getClientOriginalName(),
-                'proof_photo_mime_type' => $file->getClientMimeType(),
+                'proof_photo_mime_type' => $file->getMimeType(),
                 'proof_photo_size' => $file->getSize(),
             ];
-        }
-
-        if ($request->hasFile('photo') && $photoData['proof_photo_object_key'] === false) {
-            throw new RuntimeException('Gagal mengunggah foto bukti pemeliharaan.');
         }
 
         try {
@@ -50,8 +52,14 @@ class AssetMaintenanceLogController extends Controller
                 $request->user()?->id
             );
         } catch (Throwable $exception) {
-            if (is_string($photoData['proof_photo_object_key'] ?? null)) {
-                Storage::delete($photoData['proof_photo_object_key']);
+            if (is_string($photoPath)) {
+                try {
+                    if (! Storage::disk($disk)->delete($photoPath)) {
+                        report(new RuntimeException('Failed maintenance photo could not be cleaned up.'));
+                    }
+                } catch (Throwable $cleanupException) {
+                    report($cleanupException);
+                }
             }
 
             throw $exception;

@@ -15,12 +15,16 @@ class BackupExecutionService
     // The caller owns the backup:run lock; safety backups can call this synchronously.
     public function execute(BackupHistory $history): void
     {
+        $objectKey = null;
+
         try {
             $this->assertConfiguration();
             $history->update(['status' => 'processing', 'started_at' => now()]);
             $this->staging->setHistoryId($history->id);
 
             $filename = 'backup-'.$history->id.'-'.now()->format('Y-m-d-H-i-s').'.zip';
+            $objectKey = trim((string) config('backup.backup.name'), '/').'/'
+                .config('backup.backup.destination.filename_prefix', '').$filename;
             $exitCode = Artisan::call('backup:run', [
                 '--filename' => $filename,
                 '--only-to-disk' => 'backup',
@@ -32,9 +36,6 @@ class BackupExecutionService
             }
 
             $disk = Storage::disk('backup');
-            $objectKey = trim((string) config('backup.backup.name'), '/').'/'
-                .config('backup.backup.destination.filename_prefix', '').$filename;
-
             if (! $disk->exists($objectKey)) {
                 throw new RuntimeException('Arsip backup tidak ditemukan pada bucket backup.');
             }
@@ -54,6 +55,17 @@ class BackupExecutionService
                 'failure_message' => null,
             ]);
         } catch (Throwable $exception) {
+            if ($objectKey !== null && $history->status !== 'success') {
+                try {
+                    $disk = Storage::disk('backup');
+                    if ($disk->exists($objectKey) && ! $disk->delete($objectKey)) {
+                        report(new RuntimeException('Gagal membersihkan arsip backup yang belum tercatat.'));
+                    }
+                } catch (Throwable $cleanupException) {
+                    report($cleanupException);
+                }
+            }
+
             $history->update([
                 'status' => 'failed',
                 'finished_at' => now(),

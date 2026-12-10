@@ -13,6 +13,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
@@ -23,10 +24,10 @@ class BackupService
     public function histories(array $filters, int $perPage): LengthAwarePaginator
     {
         $from = isset($filters['date_from'])
-            ? CarbonImmutable::parse($filters['date_from'], 'Asia/Jakarta')->startOfDay()->utc()
+            ? CarbonImmutable::parse($filters['date_from'], config('app.operational_timezone'))->startOfDay()->utc()
             : null;
         $to = isset($filters['date_to'])
-            ? CarbonImmutable::parse($filters['date_to'], 'Asia/Jakarta')->addDay()->startOfDay()->utc()
+            ? CarbonImmutable::parse($filters['date_to'], config('app.operational_timezone'))->addDay()->startOfDay()->utc()
             : null;
 
         return BackupHistory::query()
@@ -54,29 +55,47 @@ class BackupService
     {
         try {
             Cache::lock('backup:enqueue', 120)->block(5, function () use ($id): void {
-                $history = BackupHistory::findOrFail($id);
+                $objectKey = DB::transaction(function () use ($id): ?string {
+                    $history = BackupHistory::query()->whereKey($id)->lockForUpdate()->firstOrFail();
 
-                abort_unless($history->status === 'success', 409, 'Backup belum berhasil.');
-                abort_unless(! RestoreHistory::query()
-                    ->where(fn ($query) => $query->where('backup_history_id', $id)
-                        ->orWhere('safety_backup_history_id', $id))
-                    ->where(fn ($query) => $query
-                        ->whereIn('status', [RestoreStatus::Pending->value, RestoreStatus::Processing->value])
-                        ->orWhereNotNull('current_step')
-                        ->orWhereIn('rollback_status', [RestoreRollbackStatus::Processing->value, RestoreRollbackStatus::Failed->value]))
-                    ->exists(), 409, 'Arsip digunakan oleh proses restore.');
+                    abort_unless($history->status === 'success', 409, 'Backup belum berhasil.');
+                    abort_unless(! RestoreHistory::query()
+                        ->where(fn ($query) => $query->where('backup_history_id', $id)
+                            ->orWhere('safety_backup_history_id', $id))
+                        ->where(fn ($query) => $query
+                            ->whereIn('status', [RestoreStatus::Pending->value, RestoreStatus::Processing->value])
+                            ->orWhereNotNull('current_step')
+                            ->orWhereIn('rollback_status', [RestoreRollbackStatus::Processing->value, RestoreRollbackStatus::Failed->value]))
+                        ->exists(), 409, 'Arsip digunakan oleh proses restore.');
 
-                if (! filled($history->object_key)) {
+                    if (! filled($history->object_key)) {
+                        return null;
+                    }
+
+                    abort_unless($history->disk === 'backup', 404, 'File backup tidak ditemukan.');
+
+                    $objectKey = $history->object_key;
+                    $history->update(['disk' => null, 'object_key' => null]);
+
+                    return $objectKey;
+                });
+
+                if ($objectKey === null) {
                     return;
                 }
 
-                abort_unless($history->disk === 'backup', 404, 'File backup tidak ditemukan.');
+                try {
+                    if (! Storage::disk('backup')->delete($objectKey)) {
+                        throw new RuntimeException('Gagal menghapus arsip backup dari storage.');
+                    }
+                } catch (Throwable $exception) {
+                    DB::table('backup_histories')->where('id', $id)->update([
+                        'disk' => 'backup',
+                        'object_key' => $objectKey,
+                    ]);
 
-                if (! Storage::disk('backup')->delete($history->object_key)) {
-                    throw new RuntimeException('Gagal menghapus arsip backup dari storage.');
+                    throw $exception;
                 }
-
-                $history->update(['disk' => null, 'object_key' => null]);
             });
         } catch (LockTimeoutException) {
             abort(409, 'Operasi backup atau restore sedang dipersiapkan.');

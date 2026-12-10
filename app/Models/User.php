@@ -94,6 +94,13 @@ class User extends Authenticatable implements MustVerifyEmail
                     return $value;
                 }
 
+                if (Storage::disk('public')->exists($value)) {
+                    return Storage::disk('public')->temporaryUrl(
+                        $value,
+                        now()->addMinutes((int) config('filesystems.temporary_url_expiration_minutes', 5)),
+                    );
+                }
+
                 return Storage::temporaryUrl(
                     $value,
                     now()->addMinutes((int) config('filesystems.temporary_url_expiration_minutes', 5)),
