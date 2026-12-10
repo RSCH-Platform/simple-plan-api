@@ -20,9 +20,9 @@ class DatabaseSeeder extends Seeder
             ItTagSeeder::class,
             SarprasCategorySeeder::class,
             UserSeeder::class,
-            UserExcelSeeder::class,
-            InventoryMasterSeeder::class,
-            InventoryAssetSeeder::class,
+            // UserExcelSeeder::class,
+            // InventoryMasterSeeder::class,
+            // InventoryAssetSeeder::class,
         ]);
     }
 }
