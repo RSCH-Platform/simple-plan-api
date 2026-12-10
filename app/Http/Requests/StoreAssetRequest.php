@@ -34,13 +34,26 @@ class StoreAssetRequest extends FormRequest
         throw new AuthorizationException('Anda tidak memiliki izin untuk menambahkan aset pada klasifikasi ini.');
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('purchase_year')) {
+            $purchaseYear = $this->input('purchase_year');
+            if (is_string($purchaseYear)) {
+                $trimmed = trim($purchaseYear);
+                if ($trimmed === '' || $trimmed === '-') {
+                    $this->merge(['purchase_year' => null]);
+                }
+            }
+        }
+    }
+
     public function rules(): array
     {
         return [
             'asset_classification_id' => ['required', 'integer', 'exists:asset_classifications,id'],
             'asset_location_id' => ['required', 'integer', 'exists:asset_locations,id'],
             'asset_item_id' => ['required', 'integer', 'exists:asset_items,id'],
-            'purchase_year' => ['required', 'integer', 'min:1900', 'max:2100'],
+            'purchase_year' => ['nullable', 'integer', 'min:1900', 'max:2100'],
             'serial_number' => ['nullable', 'string', 'max:255'],
             'brand' => ['nullable', 'string', 'max:255'],
             'model_specification' => ['nullable', 'string', 'max:255'],
@@ -94,7 +107,6 @@ class StoreAssetRequest extends FormRequest
             'asset_item_id.required' => 'Nama barang wajib dipilih.',
             'asset_item_id.integer' => 'Nama barang tidak valid.',
             'asset_item_id.exists' => 'Nama barang yang dipilih tidak ditemukan.',
-            'purchase_year.required' => 'Tahun pembelian wajib diisi.',
             'purchase_year.integer' => 'Tahun pembelian harus berupa angka tahun yang valid.',
             'purchase_year.min' => 'Tahun pembelian tidak boleh kurang dari :min.',
             'purchase_year.max' => 'Tahun pembelian tidak boleh lebih dari :max.',

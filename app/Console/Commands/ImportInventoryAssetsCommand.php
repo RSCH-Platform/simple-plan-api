@@ -32,6 +32,22 @@ class ImportInventoryAssetsCommand extends Command
     ];
 
     /** @var list<string> */
+    private const REQUIRED_NON_EMPTY_FIELDS = [
+        'classification_name',
+        'location_name',
+        'item_name',
+        'status',
+        'condition',
+    ];
+
+    /** @var list<string> */
+    private const OPTIONAL_CODE_FIELDS = [
+        'classification_code',
+        'location_code',
+        'item_code',
+    ];
+
+    /** @var list<string> */
     private const MAX_255_FIELDS = [
         'classification_name',
         'location_name',
@@ -103,11 +119,19 @@ class ImportInventoryAssetsCommand extends Command
                     continue;
                 }
 
+                $rawPurchaseYear = $row['purchase_year'] ?? '';
+                $purchaseYear = ($rawPurchaseYear === '' || $rawPurchaseYear === '-')
+                    ? null
+                    : (int) $rawPurchaseYear;
+
                 $validatedRows[] = [
+                    'classification_code' => $this->nullablePositiveInt($row['classification_code'] ?? ''),
                     'classification_name' => $row['classification_name'],
+                    'location_code' => $this->nullablePositiveInt($row['location_code'] ?? ''),
                     'location_name' => $row['location_name'],
+                    'item_code' => $this->nullablePositiveInt($row['item_code'] ?? ''),
                     'item_name' => $row['item_name'],
-                    'purchase_year' => (int) $row['purchase_year'],
+                    'purchase_year' => $purchaseYear,
                     'status' => $row['status'],
                     'condition' => $row['condition'],
                     'detail_item' => $this->nullableString($row['detail_item'] ?? ''),
@@ -204,14 +228,21 @@ class ImportInventoryAssetsCommand extends Command
     {
         $errors = [];
 
-        foreach (self::REQUIRED_HEADERS as $field) {
+        foreach (self::REQUIRED_NON_EMPTY_FIELDS as $field) {
             if (($row[$field] ?? '') === '') {
                 $errors[] = "Kolom {$field} wajib diisi";
             }
         }
 
+        foreach (self::OPTIONAL_CODE_FIELDS as $codeField) {
+            $codeValue = $row[$codeField] ?? '';
+            if ($codeValue !== '' && (preg_match('/^\d+$/', $codeValue) !== 1 || (int) $codeValue < 1)) {
+                $errors[] = "{$codeField} harus berupa bilangan bulat positif";
+            }
+        }
+
         $purchaseYear = $row['purchase_year'] ?? '';
-        if ($purchaseYear !== '') {
+        if ($purchaseYear !== '' && $purchaseYear !== '-') {
             if (preg_match('/^\d+$/', $purchaseYear) !== 1 || (int) $purchaseYear < 1900 || (int) $purchaseYear > 2100) {
                 $errors[] = 'purchase_year harus berupa bilangan bulat antara 1900 hingga 2100';
             }
@@ -254,6 +285,11 @@ class ImportInventoryAssetsCommand extends Command
         return $value === '' ? null : $value;
     }
 
+    private function nullablePositiveInt(string $value): ?int
+    {
+        return $value === '' ? null : (int) $value;
+    }
+
     private function normalizeKey(string $value): string
     {
         return mb_strtolower(trim($value));
@@ -264,19 +300,25 @@ class ImportInventoryAssetsCommand extends Command
      */
     private function runDryRun(array $validatedRows): int
     {
-        $existingClassifications = [];
-        foreach (AssetClassification::query()->get(['id', 'name']) as $classification) {
-            $existingClassifications[$this->normalizeKey($classification->name)] = $classification->id;
+        $existingClassificationsByName = [];
+        $existingClassificationsByCode = [];
+        foreach (AssetClassification::query()->get(['id', 'code', 'name']) as $classification) {
+            $existingClassificationsByName[$this->normalizeKey($classification->name)] = (int) $classification->id;
+            $existingClassificationsByCode[(int) $classification->code] = (int) $classification->id;
         }
 
-        $existingLocations = [];
-        foreach (AssetLocation::query()->get(['id', 'name']) as $location) {
-            $existingLocations[$this->normalizeKey($location->name)] = $location->id;
+        $existingLocationsByName = [];
+        $existingLocationsByCode = [];
+        foreach (AssetLocation::query()->get(['id', 'code', 'name']) as $location) {
+            $existingLocationsByName[$this->normalizeKey($location->name)] = (int) $location->id;
+            $existingLocationsByCode[(int) $location->code] = (int) $location->id;
         }
 
-        $existingItems = [];
-        foreach (AssetItem::query()->get(['asset_classification_id', 'name']) as $item) {
-            $existingItems["{$item->asset_classification_id}|{$this->normalizeKey($item->name)}"] = true;
+        $existingItemsByName = [];
+        $existingItemsByCode = [];
+        foreach (AssetItem::query()->get(['asset_classification_id', 'code', 'name']) as $item) {
+            $existingItemsByName["{$item->asset_classification_id}|{$this->normalizeKey($item->name)}"] = true;
+            $existingItemsByCode["{$item->asset_classification_id}|{$item->code}"] = true;
         }
 
         $newClassifications = [];
@@ -284,24 +326,41 @@ class ImportInventoryAssetsCommand extends Command
         $newItems = [];
 
         foreach ($validatedRows as $row) {
+            $classCode = $row['classification_code'];
             $classKey = $this->normalizeKey((string) $row['classification_name']);
+            $locCode = $row['location_code'];
             $locKey = $this->normalizeKey((string) $row['location_name']);
+            $itemCode = $row['item_code'];
             $itemKeyName = $this->normalizeKey((string) $row['item_name']);
 
-            if (! isset($existingClassifications[$classKey])) {
-                $newClassifications[$classKey] = true;
-                $classificationRef = "new:{$classKey}";
+            if ($classCode !== null && isset($existingClassificationsByCode[$classCode])) {
+                $classificationRef = (string) $existingClassificationsByCode[$classCode];
+            } elseif (isset($existingClassificationsByName[$classKey])) {
+                $classificationRef = (string) $existingClassificationsByName[$classKey];
             } else {
-                $classificationRef = (string) $existingClassifications[$classKey];
+                $newClassKey = $classCode !== null ? "code:{$classCode}" : "name:{$classKey}";
+                $newClassifications[$newClassKey] = true;
+                $classificationRef = "new:{$newClassKey}";
             }
 
-            if (! isset($existingLocations[$locKey])) {
-                $newLocations[$locKey] = true;
+            if ($locCode !== null) {
+                if (! isset($existingLocationsByCode[$locCode])) {
+                    $newLocations["code:{$locCode}"] = true;
+                }
+            } elseif (! isset($existingLocationsByName[$locKey])) {
+                $newLocations["name:{$locKey}"] = true;
             }
 
-            $compositeItemKey = "{$classificationRef}|{$itemKeyName}";
-            if (! isset($existingItems[$compositeItemKey])) {
-                $newItems[$compositeItemKey] = true;
+            if ($itemCode !== null) {
+                $compositeItemCodeKey = "{$classificationRef}|{$itemCode}";
+                if (! isset($existingItemsByCode[$compositeItemCodeKey])) {
+                    $newItems["{$classificationRef}|code:{$itemCode}"] = true;
+                }
+            } else {
+                $compositeItemNameKey = "{$classificationRef}|{$itemKeyName}";
+                if (! isset($existingItemsByName[$compositeItemNameKey])) {
+                    $newItems["{$classificationRef}|name:{$itemKeyName}"] = true;
+                }
             }
         }
 
@@ -324,22 +383,31 @@ class ImportInventoryAssetsCommand extends Command
      */
     private function runImport(array $validatedRows, AssetService $assetService): int
     {
-        /** @var array<string, int> $classificationMap */
-        $classificationMap = [];
-        foreach (AssetClassification::query()->get(['id', 'name']) as $classification) {
-            $classificationMap[$this->normalizeKey($classification->name)] = (int) $classification->id;
+        /** @var array<string, int> $classificationByName */
+        $classificationByName = [];
+        /** @var array<int, int> $classificationByCode */
+        $classificationByCode = [];
+        foreach (AssetClassification::query()->get(['id', 'code', 'name']) as $classification) {
+            $classificationByName[$this->normalizeKey($classification->name)] = (int) $classification->id;
+            $classificationByCode[(int) $classification->code] = (int) $classification->id;
         }
 
-        /** @var array<string, int> $locationMap */
-        $locationMap = [];
-        foreach (AssetLocation::query()->get(['id', 'name']) as $location) {
-            $locationMap[$this->normalizeKey($location->name)] = (int) $location->id;
+        /** @var array<string, int> $locationByName */
+        $locationByName = [];
+        /** @var array<int, int> $locationByCode */
+        $locationByCode = [];
+        foreach (AssetLocation::query()->get(['id', 'code', 'name']) as $location) {
+            $locationByName[$this->normalizeKey($location->name)] = (int) $location->id;
+            $locationByCode[(int) $location->code] = (int) $location->id;
         }
 
-        /** @var array<string, int> $itemMap */
-        $itemMap = [];
-        foreach (AssetItem::query()->get(['id', 'asset_classification_id', 'name']) as $item) {
-            $itemMap["{$item->asset_classification_id}|{$this->normalizeKey($item->name)}"] = (int) $item->id;
+        /** @var array<string, int> $itemByName */
+        $itemByName = [];
+        /** @var array<string, int> $itemByCode */
+        $itemByCode = [];
+        foreach (AssetItem::query()->get(['id', 'asset_classification_id', 'code', 'name']) as $item) {
+            $itemByName["{$item->asset_classification_id}|{$this->normalizeKey($item->name)}"] = (int) $item->id;
+            $itemByCode["{$item->asset_classification_id}|{$item->code}"] = (int) $item->id;
         }
 
         $newClassificationsCount = 0;
@@ -351,38 +419,81 @@ class ImportInventoryAssetsCommand extends Command
         $progressBar->start();
 
         foreach ($validatedRows as $row) {
+            $classificationCode = $row['classification_code'];
             $classificationName = (string) $row['classification_name'];
             $classificationKey = $this->normalizeKey($classificationName);
 
-            if (! isset($classificationMap[$classificationKey])) {
-                $classification = AssetClassification::create(['name' => $classificationName]);
-                $classificationMap[$classificationKey] = (int) $classification->id;
+            if ($classificationCode !== null && isset($classificationByCode[$classificationCode])) {
+                $classificationId = $classificationByCode[$classificationCode];
+            } elseif (isset($classificationByName[$classificationKey])) {
+                $classificationId = $classificationByName[$classificationKey];
+            } else {
+                $attributes = ['name' => $classificationName];
+                if ($classificationCode !== null) {
+                    $attributes['code'] = $classificationCode;
+                }
+                $classification = AssetClassification::create($attributes);
+                $classificationId = (int) $classification->id;
+                $classificationByName[$classificationKey] = $classificationId;
+                $classificationByCode[(int) $classification->code] = $classificationId;
                 $newClassificationsCount++;
             }
-            $classificationId = $classificationMap[$classificationKey];
 
+            $locationCode = $row['location_code'];
             $locationName = (string) $row['location_name'];
             $locationKey = $this->normalizeKey($locationName);
 
-            if (! isset($locationMap[$locationKey])) {
-                $location = AssetLocation::create(['name' => $locationName]);
-                $locationMap[$locationKey] = (int) $location->id;
-                $newLocationsCount++;
+            if ($locationCode !== null) {
+                $location = AssetLocation::updateOrCreate(
+                    ['code' => (int) $locationCode],
+                    ['name' => $locationName]
+                );
+                $locationId = (int) $location->id;
+                $locationByCode[(int) $location->code] = $locationId;
+                $locationByName[$this->normalizeKey($location->name)] = $locationId;
+                if ($location->wasRecentlyCreated) {
+                    $newLocationsCount++;
+                }
+            } else {
+                if (! isset($locationByName[$locationKey])) {
+                    $location = AssetLocation::create(['name' => $locationName]);
+                    $locationByName[$locationKey] = (int) $location->id;
+                    $locationByCode[(int) $location->code] = (int) $location->id;
+                    $newLocationsCount++;
+                }
+                $locationId = $locationByName[$locationKey];
             }
-            $locationId = $locationMap[$locationKey];
 
+            $itemCode = $row['item_code'];
             $itemName = (string) $row['item_name'];
             $itemCompositeKey = "{$classificationId}|{$this->normalizeKey($itemName)}";
 
-            if (! isset($itemMap[$itemCompositeKey])) {
-                $item = AssetItem::create([
-                    'asset_classification_id' => $classificationId,
-                    'name' => $itemName,
-                ]);
-                $itemMap[$itemCompositeKey] = (int) $item->id;
-                $newItemsCount++;
+            if ($itemCode !== null) {
+                $item = AssetItem::updateOrCreate(
+                    [
+                        'asset_classification_id' => $classificationId,
+                        'code' => (int) $itemCode,
+                    ],
+                    ['name' => $itemName]
+                );
+                $itemId = (int) $item->id;
+                $itemByCode["{$classificationId}|{$item->code}"] = $itemId;
+                $itemByName["{$classificationId}|{$this->normalizeKey($item->name)}"] = $itemId;
+                if ($item->wasRecentlyCreated) {
+                    $newItemsCount++;
+                }
+            } else {
+                if (! isset($itemByName[$itemCompositeKey])) {
+                    $item = AssetItem::create([
+                        'asset_classification_id' => $classificationId,
+                        'name' => $itemName,
+                    ]);
+                    $itemByName[$itemCompositeKey] = (int) $item->id;
+                    $itemByCode["{$classificationId}|{$item->code}"] = (int) $item->id;
+                    $newItemsCount++;
+                }
+                $itemId = $itemByName[$itemCompositeKey];
             }
-            $itemId = $itemMap[$itemCompositeKey];
 
             $assetService->create([
                 'asset_classification_id' => $classificationId,

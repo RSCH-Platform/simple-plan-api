@@ -40,6 +40,19 @@ class UpdateAssetRequest extends FormRequest
         throw new AuthorizationException('Anda tidak memiliki izin untuk memperbarui aset pada klasifikasi ini.');
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('purchase_year')) {
+            $purchaseYear = $this->input('purchase_year');
+            if (is_string($purchaseYear)) {
+                $trimmed = trim($purchaseYear);
+                if ($trimmed === '' || $trimmed === '-') {
+                    $this->merge(['purchase_year' => null]);
+                }
+            }
+        }
+    }
+
     public function rules(): array
     {
         return [
@@ -52,7 +65,7 @@ class UpdateAssetRequest extends FormRequest
             'model_specification' => ['sometimes', 'nullable', 'string', 'max:255'],
             'detail_item' => ['sometimes', 'nullable', 'string', 'max:255'],
             'location_detail' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'purchase_year' => ['sometimes', 'required', 'integer', 'min:1900', 'max:2100'],
+            'purchase_year' => ['sometimes', 'nullable', 'integer', 'min:1900', 'max:2100'],
             'status' => ['sometimes', 'required', Rule::enum(AssetStatus::class)],
             'condition' => ['sometimes', 'required', Rule::enum(AssetCondition::class)],
             'warranty_until' => ['sometimes', 'nullable', 'date'],
@@ -103,7 +116,6 @@ class UpdateAssetRequest extends FormRequest
             'asset_item_id.required' => 'Nama barang wajib dipilih.',
             'asset_item_id.integer' => 'Nama barang tidak valid.',
             'asset_item_id.exists' => 'Nama barang yang dipilih tidak ditemukan.',
-            'purchase_year.required' => 'Tahun pembelian wajib diisi.',
             'purchase_year.integer' => 'Tahun pembelian harus berupa angka tahun yang valid.',
             'purchase_year.min' => 'Tahun pembelian tidak boleh kurang dari :min.',
             'purchase_year.max' => 'Tahun pembelian tidak boleh lebih dari :max.',
