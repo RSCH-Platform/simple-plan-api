@@ -36,7 +36,34 @@ class InventoryRealDataSeeder extends Seeder
 
     public function getCsvPath(): string
     {
-        return $this->csvPath ?? database_path('seeders/data/inventory_clean.csv');
+        if ($this->csvPath !== null) {
+            return $this->csvPath;
+        }
+
+        foreach ($this->defaultCandidatePaths() as $candidatePath) {
+            if (is_file($candidatePath) && is_readable($candidatePath)) {
+                return $candidatePath;
+            }
+        }
+
+        return $this->primaryDefaultCsvPath();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function defaultCandidatePaths(): array
+    {
+        return [
+            $this->primaryDefaultCsvPath(),
+            storage_path('app/seed/inventory_clean.csv'),
+            storage_path('app/inventory_clean.csv'),
+        ];
+    }
+
+    private function primaryDefaultCsvPath(): string
+    {
+        return storage_path('app/imports/inventory_clean.csv');
     }
 
     public function run(?string $csvPath = null): void
@@ -44,7 +71,13 @@ class InventoryRealDataSeeder extends Seeder
         $resolvedPath = $csvPath ?? $this->getCsvPath();
 
         if (! is_file($resolvedPath) || ! is_readable($resolvedPath)) {
-            $this->command?->error("File CSV tidak ditemukan atau tidak dapat dibaca: {$resolvedPath}");
+            $primaryPath = $this->primaryDefaultCsvPath();
+            $fallbackPath = storage_path('app/inventory_clean.csv');
+
+            $this->command?->error(
+                "File CSV tidak ditemukan atau tidak dapat dibaca di {$resolvedPath}. "
+                ."Letakkan file inventory_clean.csv di {$primaryPath} (atau {$fallbackPath}) terlebih dahulu sebelum menjalankan seeder."
+            );
 
             return;
         }

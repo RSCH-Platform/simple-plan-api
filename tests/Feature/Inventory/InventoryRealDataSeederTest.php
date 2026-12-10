@@ -50,6 +50,16 @@ function createTempRealDataCsv(array $rows): string
     return $csvPath;
 }
 
+test('InventoryRealDataSeeder menggunakan path default di dalam storage/app', function (): void {
+    $seeder = new InventoryRealDataSeeder;
+
+    expect($seeder->getCsvPath())->toBeIn([
+        storage_path('app/imports/inventory_clean.csv'),
+        storage_path('app/seed/inventory_clean.csv'),
+        storage_path('app/inventory_clean.csv'),
+    ]);
+});
+
 test('InventoryRealDataSeeder mengimpor data CSV dan menyinkronkan master data lama dari InventoryMasterSeeder', function (): void {
     // Seed master lama terlebih dahulu dengan kode yang berbeda dari CSV
     $this->seed(InventoryMasterSeeder::class);
