@@ -80,7 +80,7 @@ class AssetFactory extends Factory
         ?AssetItem $item = null,
     ): void {
         $asset->assetCode()->associate($this->createAssetCode(
-            (int) $asset->purchase_year,
+            $asset->purchase_year !== null ? (int) $asset->purchase_year : null,
             $classification,
             $location,
             $item,
@@ -89,7 +89,7 @@ class AssetFactory extends Factory
     }
 
     private function createAssetCode(
-        int $year,
+        ?int $year,
         ?AssetClassification $classification = null,
         ?AssetLocation $location = null,
         ?AssetItem $item = null,

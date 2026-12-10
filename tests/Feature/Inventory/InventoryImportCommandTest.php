@@ -319,3 +319,119 @@ test('API master klasifikasi dan lokasi menolak nama duplikat setelah trim spasi
         ->assertOk()
         ->assertJsonPath('data.name', 'IGD Utama');
 });
+
+test('import CSV mendukung purchase_year kosong atau "-" serta kolom kode master opsional', function (): void {
+    $headers = [
+        'classification_code',
+        'classification_name',
+        'location_code',
+        'location_name',
+        'item_code',
+        'item_name',
+        'purchase_year',
+        'status',
+        'condition',
+        'detail_item',
+        'brand',
+        'model_specification',
+        'serial_number',
+        'location_detail',
+        'warranty_until',
+        'notes',
+    ];
+
+    $csvPath = createTempInventoryCsv([
+        [
+            '5',
+            'Alat Elektronik',
+            '25',
+            'Ruang IGD',
+            '31',
+            'AC Split',
+            '',
+            AssetStatus::InUse->value,
+            AssetCondition::Good->value,
+            'AC IGD 1',
+            'Daikin',
+            '1 PK',
+            'SN-AC-001',
+            'Dinding Utara',
+            '',
+            'Tanpa tahun pembelian',
+        ],
+        [
+            '5',
+            'Alat Elektronik',
+            '25',
+            'Ruang IGD',
+            '31',
+            'AC Split',
+            '-',
+            AssetStatus::InUse->value,
+            AssetCondition::Good->value,
+            'AC IGD 2',
+            'Daikin',
+            '1 PK',
+            'SN-AC-002',
+            'Dinding Selatan',
+            '',
+            'Tahun pembelian tanda strip',
+        ],
+        [
+            '5',
+            'Alat Elektronik',
+            '25',
+            'Ruang IGD',
+            '31',
+            'AC Split',
+            '2024',
+            AssetStatus::InUse->value,
+            AssetCondition::Good->value,
+            'AC IGD 3',
+            'Daikin',
+            '1 PK',
+            'SN-AC-003',
+            'Dinding Barat',
+            '2027-01-01',
+            'Tahun pembelian 2024',
+        ],
+    ], $headers);
+
+    try {
+        $this->artisan('inventory:import', [
+            'file' => $csvPath,
+            '--dry-run' => true,
+        ])
+            ->expectsOutputToContain('Mode --dry-run aktif')
+            ->assertSuccessful();
+
+        $this->artisan('inventory:import', ['file' => $csvPath])
+            ->expectsOutputToContain('Import inventaris aset selesai.')
+            ->assertSuccessful();
+
+        $classification = AssetClassification::query()->where('code', 5)->firstOrFail();
+        $location = AssetLocation::query()->where('code', 25)->firstOrFail();
+        $item = AssetItem::query()
+            ->where('asset_classification_id', $classification->id)
+            ->where('code', 31)
+            ->firstOrFail();
+
+        expect($classification->name)->toBe('Alat Elektronik')
+            ->and($location->name)->toBe('Ruang IGD')
+            ->and($item->name)->toBe('AC Split')
+            ->and(Asset::count())->toBe(3);
+
+        $assets = Asset::query()->with('assetCode')->orderBy('id')->get();
+
+        expect($assets[0]->purchase_year)->toBeNull()
+            ->and($assets[0]->assetCode->full_code)->toBe('5/25/1/31/-');
+
+        expect($assets[1]->purchase_year)->toBeNull()
+            ->and($assets[1]->assetCode->full_code)->toBe('5/25/2/31/-');
+
+        expect($assets[2]->purchase_year)->toBe(2024)
+            ->and($assets[2]->assetCode->full_code)->toBe('5/25/3/31/2024');
+    } finally {
+        @unlink($csvPath);
+    }
+});

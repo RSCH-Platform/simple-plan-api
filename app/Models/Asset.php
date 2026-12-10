@@ -53,6 +53,7 @@ class Asset extends Model
     ];
 
     protected $casts = [
+        'purchase_year' => 'integer',
         'status' => AssetStatus::class,
         'condition' => AssetCondition::class,
         'warranty_until' => 'date',
