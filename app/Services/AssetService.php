@@ -33,11 +33,15 @@ class AssetService
         $storedKeys = [];
         try {
             return DB::transaction(function () use ($data, $calibration, $invoice, &$storedKeys): Asset {
+                $purchaseYear = array_key_exists('purchase_year', $data) && $data['purchase_year'] !== null && $data['purchase_year'] !== ''
+                    ? (int) $data['purchase_year']
+                    : null;
+
                 $codeData = $this->assetCodeService->generate(
                     (int) $data['asset_classification_id'],
                     (int) $data['asset_location_id'],
                     (int) $data['asset_item_id'],
-                    (int) $data['purchase_year'],
+                    $purchaseYear,
                     true
                 );
                 $assetCode = AssetCode::create([
@@ -52,6 +56,7 @@ class AssetService
                     'serial_number', 'purchase_year', 'brand', 'model_specification', 'detail_item', 'location_detail',
                     'status', 'condition', 'warranty_until', 'notes',
                 ]));
+                $assetData['purchase_year'] = $purchaseYear;
                 $assetData['asset_code_id'] = $assetCode->id;
                 $assetData = array_merge(
                     $assetData,
@@ -90,7 +95,10 @@ class AssetService
                     $newClassId = (int) ($data['asset_classification_id'] ?? $assetCode->asset_classification_id);
                     $newLocId = (int) ($data['asset_location_id'] ?? $assetCode->asset_location_id);
                     $newItemId = (int) ($data['asset_item_id'] ?? $assetCode->asset_item_id);
-                    $newYear = (int) ($data['purchase_year'] ?? $asset->purchase_year);
+                    $currentYear = $asset->purchase_year !== null ? (int) $asset->purchase_year : null;
+                    $newYear = array_key_exists('purchase_year', $data)
+                        ? ($data['purchase_year'] !== null && $data['purchase_year'] !== '' ? (int) $data['purchase_year'] : null)
+                        : $currentYear;
                     $isLocationChange = $newLocId !== (int) $assetCode->asset_location_id;
 
                     if ($isLocationChange) {
@@ -106,7 +114,7 @@ class AssetService
                     if ($newClassId !== (int) $assetCode->asset_classification_id
                         || $isLocationChange
                         || $newItemId !== (int) $assetCode->asset_item_id
-                        || $newYear !== (int) $asset->purchase_year) {
+                        || $newYear !== $currentYear) {
                         $codeData = $this->assetCodeService->generate(
                             $newClassId, $newLocId, $newItemId, $newYear, true
                         );
@@ -133,6 +141,11 @@ class AssetService
                     'serial_number', 'purchase_year', 'brand', 'model_specification', 'detail_item', 'location_detail',
                     'status', 'condition', 'warranty_until', 'notes',
                 ]));
+                if (array_key_exists('purchase_year', $assetData)) {
+                    $assetData['purchase_year'] = $assetData['purchase_year'] !== null && $assetData['purchase_year'] !== ''
+                        ? (int) $assetData['purchase_year']
+                        : null;
+                }
                 $assetData = array_merge(
                     $assetData,
                     $this->replaceFile($calibration, $asset->calibration_object_key, 'assets/calibrations', 'calibration', $storedKeys),

@@ -2648,7 +2648,7 @@ components:
         asset_classification_id: { type: integer }
         asset_location_id: { type: integer, description: Lokasi ruangan. }
         asset_item_id: { type: integer }
-        purchase_year: { type: integer, minimum: 1900, maximum: 2100 }
+        purchase_year: { type: [integer, "null"], minimum: 1900, maximum: 2100 }
         brand: { type: [string, "null"], maxLength: 255 }
         model_specification: { type: [string, "null"], maxLength: 255 }
         detail_item: { type: [string, "null"], maxLength: 255 }

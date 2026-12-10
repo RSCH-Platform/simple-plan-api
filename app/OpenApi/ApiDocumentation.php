@@ -3242,7 +3242,7 @@ class ApiDocumentation
      *         @OA\Property(property="asset_classification_id", type="integer"),
      *         @OA\Property(property="asset_location_id", type="integer"),
      *         @OA\Property(property="asset_item_id", type="integer"),
-     *         @OA\Property(property="purchase_year", type="integer"),
+     *         @OA\Property(property="purchase_year", type="integer", nullable=true),
      *         @OA\Property(property="serial_number", type="string", nullable=true, maxLength=255),
      *         @OA\Property(property="brand", type="string", nullable=true, maxLength=255),
      *         @OA\Property(property="model_specification", type="string", nullable=true, maxLength=255),

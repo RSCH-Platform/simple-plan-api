@@ -5,6 +5,7 @@ use App\Models\AssetClassification;
 use App\Models\AssetItem;
 use App\Models\AssetLocation;
 use App\Models\User;
+use App\Services\AssetCodeService;
 use Database\Seeders\CorePermissionSeeder;
 use Database\Seeders\DomainPermissionSeeder;
 use Database\Seeders\InventoryMasterSeeder;
@@ -175,4 +176,35 @@ test('InventoryMasterSeeder seeds 7 official classifications in order, maps IT i
     expect(AssetItem::query()->where('asset_classification_id', $alatElektronik->id)->count())->toBe(0)
         ->and(AssetItem::query()->where('asset_classification_id', $alatIt->id)->where('name', 'Komputer Desktop')->exists())->toBeTrue()
         ->and(AssetItem::query()->where('asset_classification_id', $alatIt->id)->count())->toBe(16);
+});
+
+test('master data models preserve explicitly assigned code on create and updateOrCreate', function (): void {
+    $classification = AssetClassification::create(['code' => 5, 'name' => 'Alat Elektronik']);
+    $location = AssetLocation::updateOrCreate(['code' => 25], ['name' => 'Ruang Radiologi']);
+    $item = AssetItem::updateOrCreate(
+        ['asset_classification_id' => $classification->id, 'code' => 31],
+        ['name' => 'Kulkas Vaksin']
+    );
+
+    expect($classification->code)->toBe(5)
+        ->and($location->code)->toBe(25)
+        ->and($item->code)->toBe(31);
+});
+
+test('AssetCodeService generates dash segment when purchase year is null or empty', function (): void {
+    $classification = AssetClassification::create(['code' => 5, 'name' => 'Alat Elektronik']);
+    $location = AssetLocation::create(['code' => 25, 'name' => 'Ruang Radiologi']);
+    $item = AssetItem::create([
+        'asset_classification_id' => $classification->id,
+        'code' => 31,
+        'name' => 'Kulkas Vaksin',
+    ]);
+
+    $service = app(AssetCodeService::class);
+
+    $generatedNull = $service->generate($classification->id, $location->id, $item->id, null);
+    $generatedYear = $service->generate($classification->id, $location->id, $item->id, 2024);
+
+    expect($generatedNull['full_code'])->toBe('5/25/1/31/-')
+        ->and($generatedYear['full_code'])->toBe('5/25/1/31/2024');
 });
