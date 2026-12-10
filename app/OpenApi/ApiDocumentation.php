@@ -105,7 +105,7 @@ use OpenApi\Annotations as OA;
  *     @OA\Property(property="name", type="string", example="Dr. Rani"),
  *     @OA\Property(property="email", type="string", nullable=true, example="rani@hospital.com"),
  *     @OA\Property(property="nip", type="string", nullable=true, example="19801234567754"),
- *     @OA\Property(property="avatar", type="string", nullable=true, example="https://example.com/avatar.jpg"),
+ *     @OA\Property(property="avatar", type="string", nullable=true, description="Temporary URL generated from the avatar object key on the default filesystem disk.", example="https://example.com/avatar.jpg"),
  *     @OA\Property(property="email_verified_at", type="string", nullable=true, format="date-time", example="2026-09-24T10:00:00Z"),
  *     @OA\Property(property="jabatan", type="string", nullable=true, example="Dokter Kandungan"),
  *     @OA\Property(property="no_hp", type="string", nullable=true, example="081234567890"),
@@ -320,7 +320,7 @@ use OpenApi\Annotations as OA;
  *     @OA\Property(property="work_description", type="string", nullable=true, example="Pembersihan debu kipas dan pergantian thermal paste"),
  *     @OA\Property(property="maintenance_result", type="string", nullable=true, example="Suhu laptop kembali dingin dan stabil"),
  *     @OA\Property(property="post_maintenance_condition", type="string", enum={"Baik","Rusak Ringan","Rusak Berat"}, nullable=true, example="Baik"),
- *     @OA\Property(property="photo_url", type="string", format="uri", nullable=true, example="http://localhost:8000/storage/maintenance_photos/bukti.jpg")
+ *     @OA\Property(property="photo_url", type="string", format="uri", nullable=true, description="Temporary URL generated at runtime from the proof photo object key on the default filesystem disk.", example="https://simple-plan.internal/storage/local/maintenance_photos/bukti.jpg?expires=1790985600&signature=example")
  * )
  *
  * @OA\Schema(
