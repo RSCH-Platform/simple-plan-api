@@ -9,6 +9,9 @@ use App\Http\Requests\StoreAssetMaintenanceLogRequest;
 use App\Models\AssetMaintenance;
 use App\Services\AssetMaintenanceService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Throwable;
 
 class AssetMaintenanceLogController extends Controller
 {
@@ -28,19 +31,31 @@ class AssetMaintenanceLogController extends Controller
         if ($request->hasFile('photo')) {
             $file = $request->file('photo');
             $photoData = [
-                'proof_photo_object_key' => $file->store('maintenance_photos', 'public'),
+                'proof_photo_object_key' => $file->store('maintenance_photos'),
                 'proof_photo_original_name' => $file->getClientOriginalName(),
                 'proof_photo_mime_type' => $file->getClientMimeType(),
                 'proof_photo_size' => $file->getSize(),
             ];
         }
 
-        $log = $this->maintenanceService->executeMaintenance(
-            $maintenance,
-            $request->validated(),
-            $photoData,
-            $request->user()?->id
-        );
+        if ($request->hasFile('photo') && $photoData['proof_photo_object_key'] === false) {
+            throw new RuntimeException('Gagal mengunggah foto bukti pemeliharaan.');
+        }
+
+        try {
+            $log = $this->maintenanceService->executeMaintenance(
+                $maintenance,
+                $request->validated(),
+                $photoData,
+                $request->user()?->id
+            );
+        } catch (Throwable $exception) {
+            if (is_string($photoData['proof_photo_object_key'] ?? null)) {
+                Storage::delete($photoData['proof_photo_object_key']);
+            }
+
+            throw $exception;
+        }
 
         return response()->json([
             'data' => $log,

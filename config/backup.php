@@ -26,7 +26,7 @@ return [
                  * The list of directories and files that will be included in the backup.
                  */
                 // MinIO files are streamed into the manifest by BackupArchiveStagingService.
-                // Avatar uploads and other public-disk files remain on local storage.
+                // Keep legacy public-disk files in backups until they have been migrated.
                 'include' => [storage_path('app/public')],
 
                 /*

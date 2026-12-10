@@ -33,7 +33,10 @@ class AssetMaintenanceHistoryResource extends JsonResource
             'post_maintenance_condition' => $condition instanceof AssetCondition ? $condition->value : $condition,
             'photo_url' => $this->proof_photo_object_key === null
                 ? null
-                : Storage::disk('public')->url($this->proof_photo_object_key),
+                : Storage::temporaryUrl(
+                    $this->proof_photo_object_key,
+                    now()->addMinutes((int) config('filesystems.temporary_url_expiration_minutes', 5)),
+                ),
         ];
     }
 }
