@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\Traits\HasRoles;
@@ -93,7 +94,10 @@ class User extends Authenticatable implements MustVerifyEmail
                     return $value;
                 }
 
-                return asset('storage/'.ltrim($value, '/'));
+                return Storage::temporaryUrl(
+                    $value,
+                    now()->addMinutes((int) config('filesystems.temporary_url_expiration_minutes', 5)),
+                );
             }
         );
     }

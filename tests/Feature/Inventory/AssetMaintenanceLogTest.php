@@ -60,7 +60,7 @@ beforeEach(function (): void {
 });
 
 test('Petugas yang DITUNJUK berhasil submit log beserta upload foto bukti', function (): void {
-    Storage::fake('public');
+    Storage::fake();
     Sanctum::actingAs($this->petugasTik);
 
     $schedule = AssetMaintenance::create([
@@ -100,7 +100,15 @@ test('Petugas yang DITUNJUK berhasil submit log beserta upload foto bukti', func
         'proof_photo_original_name' => 'bukti_maintenance.jpg',
     ]);
 
-    Storage::disk('public')->assertExists($log->proof_photo_object_key);
+    Storage::assertExists($log->proof_photo_object_key);
+
+    $photoUrl = Storage::temporaryUrl(
+        $log->proof_photo_object_key,
+        now()->addMinutes((int) config('filesystems.temporary_url_expiration_minutes', 5)),
+    );
+    $this->getJson("/api/v1/asset-maintenances/{$schedule->id}")
+        ->assertOk()
+        ->assertJsonPath('data.logs.0.photo_url', $photoUrl);
 });
 
 test('Petugas LAIN gagal submit log (403 Forbidden)', function (): void {

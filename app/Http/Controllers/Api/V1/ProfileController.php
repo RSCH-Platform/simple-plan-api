@@ -13,6 +13,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
+use Throwable;
 
 class ProfileController extends Controller
 {
@@ -37,15 +39,26 @@ class ProfileController extends Controller
 
         if ($request->hasFile('avatar')) {
             $avatarPath = $user->getRawOriginal('avatar');
-
-            if ($avatarPath && ! str_starts_with($avatarPath, 'http')) {
-                Storage::disk('public')->delete($avatarPath);
+            $newAvatarPath = $request->file('avatar')->store('avatars');
+            if ($newAvatarPath === false) {
+                throw new RuntimeException('Gagal mengunggah avatar.');
             }
-
-            $user->avatar = $request->file('avatar')->store('avatars', 'public');
+            $user->avatar = $newAvatarPath;
         }
 
-        $user->save();
+        try {
+            $user->save();
+        } catch (Throwable $exception) {
+            if (isset($newAvatarPath)) {
+                Storage::delete($newAvatarPath);
+            }
+
+            throw $exception;
+        }
+
+        if (isset($newAvatarPath) && $avatarPath && ! str_starts_with($avatarPath, 'http') && ! str_starts_with($avatarPath, '/storage/')) {
+            Storage::delete($avatarPath);
+        }
 
         return (new UserResource($user->load(['roles.permissions', 'unit'])))
             ->additional(['message' => 'Profil berhasil diperbarui.']);
@@ -80,8 +93,8 @@ class ProfileController extends Controller
         $user->tokens()->delete();
         $user->delete();
 
-        if ($avatarPath && ! str_starts_with($avatarPath, 'http')) {
-            Storage::disk('public')->delete($avatarPath);
+        if ($avatarPath && ! str_starts_with($avatarPath, 'http') && ! str_starts_with($avatarPath, '/storage/')) {
+            Storage::delete($avatarPath);
         }
 
         return response()->json([

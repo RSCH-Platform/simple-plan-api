@@ -146,7 +146,7 @@ test('asset index does not include histories to keep list lightweight', function
 });
 
 test('asset detail endpoint returns maintenance_histories ordered from latest to oldest', function (): void {
-    Storage::fake('public');
+    Storage::fake();
     Role::findOrCreate('super-admin', 'web');
     Role::findOrCreate('petugas-tik', 'web');
 
@@ -216,7 +216,7 @@ test('asset detail endpoint returns maintenance_histories ordered from latest to
         ->assertJsonPath('data.maintenance_histories.0.post_maintenance_condition', AssetCondition::LightDamage->value)
         ->assertJsonPath(
             'data.maintenance_histories.0.photo_url',
-            Storage::disk('public')->url('maintenance_photos/bukti-november.jpg')
+            Storage::temporaryUrl('maintenance_photos/bukti-november.jpg', now()->addMinutes((int) config('filesystems.temporary_url_expiration_minutes', 5)))
         )
         ->assertJsonPath('data.maintenance_histories.1.id', $olderLog->id)
         ->assertJsonPath('data.maintenance_histories.1.photo_url', null);

@@ -2767,7 +2767,8 @@ components:
           {
             type: [string, "null"],
             format: uri,
-            example: "http://localhost:8000/storage/maintenance_photos/bukti.jpg",
+            description: Temporary URL foto bukti yang dibuat saat respons diminta.
+            example: "https://simple-plan.internal/storage/local/maintenance_photos/bukti.jpg?expires=1790985600&signature=example",
           }
 
     AssetHistory:
