@@ -21,7 +21,7 @@ class DesignRequestPolicy
     public function view(User $user, DesignRequest $designRequest): bool
     {
         return $user->can('design-requests-read')
-            && ($user->hasAnyRole(['super-admin', 'super_admin'])
+            && ($user->hasAnyRole(['super-admin', 'super_admin', 'management', 'manajemen'])
                 || (int) $designRequest->requester_id === (int) $user->getKey()
                 || (int) $designRequest->assigned_officer_id === (int) $user->getKey());
     }

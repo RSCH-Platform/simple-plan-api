@@ -57,11 +57,14 @@ test('pemohon petugas yang ditugaskan dan super admin dapat melihat detail reque
     $requester = createDesignDetailUser();
     $officer = createDesignDetailUser();
     $admin = createDesignDetailUser(admin: true);
+    $management = createDesignDetailUser();
+    $management->assignRole(Role::firstOrCreate(['name' => 'management', 'guard_name' => 'web']));
     $designRequest = createDesignRequestForDetail($requester, $officer);
     Sanctum::actingAs(match ($viewer) {
         'pemohon' => $requester,
         'petugas' => $officer,
         'super admin' => $admin,
+        'manajemen' => $management,
     });
 
     $this->getJson("/api/v1/design-requests/{$designRequest->id}")
@@ -73,6 +76,7 @@ test('pemohon petugas yang ditugaskan dan super admin dapat melihat detail reque
     'pemohon' => 'pemohon',
     'petugas yang ditugaskan' => 'petugas',
     'super admin' => 'super admin',
+    'manajemen' => 'manajemen',
 ]);
 
 test('pengguna tanpa hak akses dan guest ditolak melihat detail request desain', function (

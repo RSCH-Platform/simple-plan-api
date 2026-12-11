@@ -505,7 +505,7 @@ paths:
       tags: [Design Graphic]
       summary: Melihat detail request desain grafis
       operationId: getDesignRequest
-      description: Dapat dilihat oleh pemohon, petugas yang ditugaskan, atau Super Admin. File referensi memiliki temporary signed URL.
+      description: Dapat dilihat oleh pemohon, petugas yang ditugaskan, Super Admin, atau Manajemen. File referensi memiliki temporary signed URL.
       x-auth-required: true
       x-required-permission: design-requests-read
       parameters:
