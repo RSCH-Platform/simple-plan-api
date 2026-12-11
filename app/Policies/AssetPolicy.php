@@ -18,11 +18,9 @@ class AssetPolicy
 
     public function view(User $user, Asset $asset): Response
     {
-        if (! $user->can('assets-read') || ! $this->canAccessAsset($user, $asset)) {
-            return Response::deny('Anda tidak memiliki izin untuk melihat detail aset ini.');
-        }
-
-        return Response::allow();
+        return $user->can('assets-read')
+            ? Response::allow()
+            : Response::deny('Anda tidak memiliki izin untuk melihat detail aset ini.');
     }
 
     public function create(User $user): Response

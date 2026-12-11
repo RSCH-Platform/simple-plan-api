@@ -8,7 +8,12 @@ class InventoryReportExportRequest extends InventoryReportRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('inventory-reports-export') ?? false;
+        $user = $this->user();
+        if (! $user || ! $user->can('inventory-reports-export')) {
+            return false;
+        }
+
+        return $this->canAccessRequestedClassification($user);
     }
 
     /** @return array<string, mixed> */

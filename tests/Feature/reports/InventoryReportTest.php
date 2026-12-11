@@ -335,15 +335,15 @@ test('koordinator-sarpras dan koordinator_sarpras mengecualikan klasifikasi Alat
             ['klasifikasi' => 'Alat Sarpras', 'jumlah' => 1],
         ]);
 
-    // Sekalipun memaksa filter classification_id=Alat IT, tetap menghasilkan 0
-    $this->getJson(inventoryReportUrl(['classification_id' => $alatIt->id]))->assertOk()
-        ->assertJsonPath('data.summary', [
-            'total_aset' => 0,
-            'total_rusak' => 0,
-            'total_dipinjam' => 0,
-        ])
-        ->assertJsonPath('data.charts.per_klasifikasi', [])
-        ->assertJsonPath('data.charts.per_lokasi', []);
+    // Memaksa filter classification_id=Alat IT ditolak 403 pada preview maupun export PDF/XLSX
+    $this->getJson(inventoryReportUrl(['classification_id' => $alatIt->id]))->assertForbidden();
+    $this->getJson(inventoryReportExportUrl(['format' => 'xlsx', 'classification_id' => $alatIt->id]))->assertForbidden();
+    $this->getJson(inventoryReportExportUrl(['format' => 'pdf', 'classification_id' => $alatIt->id]))->assertForbidden();
+
+    // Export PDF untuk koordinator-sarpras tanpa filter Alat IT berhasil dan mengecualikan Alat IT
+    $pdfResponse = $this->get(inventoryReportExportUrl(['format' => 'pdf']))->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+    expect($pdfResponse->getContent())->toMatch('/^%PDF-\d\.\d/');
 
     // Export XLSX untuk koordinator-sarpras: Sheet 1 Semua Data + Sheet Alat Medis + Sheet Alat Sarpras (tanpa Alat IT)
     $xlsxResponse = $this->get(inventoryReportExportUrl(['format' => 'xlsx']))->assertOk();

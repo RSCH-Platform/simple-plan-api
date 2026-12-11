@@ -208,7 +208,7 @@ test('super-admin dapat melihat detail, search, generate number, QR, label, expo
     $this->deleteJson("/api/v1/assets/{$assetIt->id}")->assertOk();
 });
 
-test('koordinator-sarpras tetap hanya bisa mengakses dan mengelola aset Sarpras tanpa bocor ke aset IT', function (): void {
+test('koordinator-sarpras dapat melihat daftar, detail, dan QR seluruh klasifikasi, tetapi cetak label, mutasi, dan laporan tetap terbatas pada non-Alat IT', function (): void {
     $koordSarpras = User::factory()->create();
     $koordSarpras->assignRole('koordinator-sarpras');
 
@@ -225,21 +225,37 @@ test('koordinator-sarpras tetap hanya bisa mengakses dan mengelola aset Sarpras 
     Sanctum::actingAs($koordSarpras);
 
     $indexIds = collect($this->getJson('/api/v1/assets')->assertOk()->json('data'))->pluck('id');
-    expect($indexIds)->toContain($assetSarpras->id)->and($indexIds)->not->toContain($assetTik->id);
+    expect($indexIds)->toContain($assetSarpras->id, $assetTik->id);
 
     $searchIds = collect($this->getJson("/api/v1/assets/search?location_id={$location->id}")->assertOk()->json('data'))->pluck('id');
-    expect($searchIds)->toContain($assetSarpras->id)->and($searchIds)->toContain($assetTik->id);
+    expect($searchIds)->toContain($assetSarpras->id, $assetTik->id);
 
-    // Sarpras diizinkan
+    // Sarpras diizinkan penuh
     $this->getJson("/api/v1/assets/{$assetSarpras->id}")->assertOk();
     $this->get("/api/v1/assets/{$assetSarpras->id}/qr")->assertOk();
+    $this->get("/api/v1/assets/{$assetSarpras->id}/label?format=html")->assertOk();
     $this->putJson("/api/v1/assets/{$assetSarpras->id}", ['detail_item' => 'AC Ruang Rapat'])->assertOk();
 
-    // IT diblokir 403
-    $this->getJson("/api/v1/assets/{$assetTik->id}")->assertForbidden();
-    $this->getJson("/api/v1/assets/uid/{$assetTik->asset_uid}")->assertForbidden();
-    $this->get("/api/v1/assets/{$assetTik->id}/qr")->assertForbidden();
+    // IT diizinkan untuk baca detail, scan UID, dan lihat QR
+    $this->getJson("/api/v1/assets/{$assetTik->id}")->assertOk();
+    $this->getJson("/api/v1/assets/uid/{$assetTik->asset_uid}")->assertOk();
+    $this->get("/api/v1/assets/{$assetTik->id}/qr")->assertOk();
+
+    // Cetak label dan mutasi IT tetap diblokir 403
     $this->get("/api/v1/assets/{$assetTik->id}/label?format=html")->assertForbidden();
+    $this->postJson('/api/v1/asset-label-exports', [
+        'selection_mode' => 'selected',
+        'asset_ids' => [$assetTik->id],
+        'width_mm' => 90,
+        'height_mm' => 50,
+    ])->assertForbidden();
     $this->putJson("/api/v1/assets/{$assetTik->id}", ['detail_item' => 'Ubah IT'])->assertForbidden();
     $this->deleteJson("/api/v1/assets/{$assetTik->id}")->assertForbidden();
+
+    // Laporan inventaris tetap hanya non-IT dan menolak filter Alat IT
+    $this->getJson('/api/v1/reports/inventory')->assertOk()
+        ->assertJsonPath('data.summary.total_aset', 1);
+    $this->getJson("/api/v1/reports/inventory?classification_id={$classTik->id}")->assertForbidden();
+    $this->getJson("/api/v1/reports/inventory/export?format=xlsx&classification_id={$classTik->id}")->assertForbidden();
+    $this->getJson("/api/v1/reports/inventory/export?format=pdf&classification_id={$classTik->id}")->assertForbidden();
 });

@@ -22,14 +22,8 @@ class AssetRepository
     /** @param array<string, mixed> $filters */
     public function filteredQuery(array $filters): Builder
     {
-        $user = auth()->user() ?? request()?->user();
-
         $query = Asset::query()
             ->with(['assetCode.classification', 'assetCode.location', 'assetCode.item']);
-
-        if ($user) {
-            $query->visibleTo($user);
-        }
 
         $search = trim((string) ($filters['search'] ?? ''));
 

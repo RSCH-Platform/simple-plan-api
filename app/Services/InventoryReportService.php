@@ -70,6 +70,11 @@ class InventoryReportService
 
         $classificationId = $this->resolveClassificationId($filters);
         if ($classificationId !== null) {
+            $classification = AssetClassification::query()->find($classificationId);
+            if ($classification !== null && ! $classification->canBeAccessedBy($actor)) {
+                abort(403, 'Anda tidak memiliki izin untuk mengakses laporan pada klasifikasi ini.');
+            }
+
             $query->whereHas('assetCode', fn (Builder $code): Builder => $code->where('asset_classification_id', $classificationId));
         }
 

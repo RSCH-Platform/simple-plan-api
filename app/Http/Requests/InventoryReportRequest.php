@@ -3,6 +3,8 @@
 namespace App\Http\Requests;
 
 use App\Enums\AssetStatus;
+use App\Models\AssetClassification;
+use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -11,7 +13,25 @@ class InventoryReportRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('inventory-reports-read') ?? false;
+        $user = $this->user();
+        if (! $user || ! $user->can('inventory-reports-read')) {
+            return false;
+        }
+
+        return $this->canAccessRequestedClassification($user);
+    }
+
+    protected function canAccessRequestedClassification(User $user): bool
+    {
+        $classificationId = $this->input('classification_id');
+        if (is_numeric($classificationId)) {
+            $classification = AssetClassification::query()->find((int) $classificationId);
+            if ($classification !== null && ! $classification->canBeAccessedBy($user)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     protected function failedAuthorization(): void
