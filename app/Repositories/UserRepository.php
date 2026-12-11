@@ -112,6 +112,7 @@ class UserRepository
     public function toggleStatus(User $user, array $data): User
     {
         $user->update([
+            'status' => $data['status_user'] === 'Aktif' ? 'active' : 'inactive',
             'status_user' => $data['status_user'],
             'alasan_nonaktif' => $data['alasan_nonaktif'] ?? null,
             'riwayat_status_akun' => $data['riwayat_status_akun'] ?? null,
