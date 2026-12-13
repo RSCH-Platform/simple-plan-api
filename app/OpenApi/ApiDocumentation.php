@@ -1430,7 +1430,7 @@ class ApiDocumentation
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="unit", in="query", required=true, description="Unit ID", @OA\Schema(type="integer", example=1)),
-     *     @OA\Parameter(name="search", in="query", required=false, description="Asset number or name", @OA\Schema(type="string", minLength=1, maxLength=255, example="Meja")),
+     *     @OA\Parameter(name="search", in="query", required=false, description="Search by full code, item name, asset_uid, detail_item, serial_number, brand, or model_specification", @OA\Schema(type="string", minLength=1, maxLength=255, example="Meja")),
      *
      *     @OA\Response(
      *         response=200,
@@ -3140,11 +3140,12 @@ class ApiDocumentation
      *     description="Filters are optional and combined with AND before pagination. Assets are ordered by descending ID. A true moved_last_3_months value requires a location change in the last three months; false does not restrict results.",
      *     security={{"sanctum":{}}},
      *
-     *     @OA\Parameter(name="search", in="query", required=false, description="Live search by serial number, notes, full code, item name, asset brand, location name, or classification name", @OA\Schema(type="string")),
+     *     @OA\Parameter(name="search", in="query", required=false, description="Live search by asset_uid, full code, serial number, brand, model_specification, detail_item, location_detail, notes, item name, location name, or classification name", @OA\Schema(type="string")),
      *     @OA\Parameter(name="asset_classification_id", in="query", required=false, description="Filter by classification ID", @OA\Schema(type="integer")),
      *     @OA\Parameter(name="asset_type", in="query", required=false, description="TIK for Alat IT classification; Sarpras for all others", @OA\Schema(type="string", enum={"TIK", "Sarpras"})),
      *     @OA\Parameter(name="asset_location_id", in="query", required=false, description="Filter by location ID", @OA\Schema(type="integer")),
      *     @OA\Parameter(name="asset_item_id", in="query", required=false, description="Filter by item ID", @OA\Schema(type="integer")),
+     *     @OA\Parameter(name="item_id", in="query", required=false, description="Alias of asset_item_id", @OA\Schema(type="integer")),
      *     @OA\Parameter(name="status", in="query", required=false, description="Filter by asset status", @OA\Schema(type="string", enum={"Digunakan", "Tidak Digunakan", "Rusak", "Dipinjam"})),
      *     @OA\Parameter(name="condition", in="query", required=false, description="Filter by asset condition", @OA\Schema(type="string", enum={"Baik", "Rusak Ringan", "Rusak Berat"})),
      *     @OA\Parameter(name="purchase_year", in="query", required=false, description="Filter by purchase year", @OA\Schema(type="integer")),
