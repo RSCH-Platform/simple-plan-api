@@ -1429,8 +1429,8 @@ class ApiDocumentation
      *     operationId="searchAssets",
      *     security={{"sanctum":{}}},
      *
-     *     @OA\Parameter(name="unit", in="query", required=true, description="Unit ID", @OA\Schema(type="integer", example=1)),
-     *     @OA\Parameter(name="search", in="query", required=false, description="Search by full code, item name, asset_uid, detail_item, serial_number, brand, or model_specification", @OA\Schema(type="string", minLength=1, maxLength=255, example="Meja")),
+     *     @OA\Parameter(name="location_id", in="query", required=true, description="Asset Location ID", @OA\Schema(type="integer", example=1)),
+     *     @OA\Parameter(name="search", in="query", required=false, description="Search by full_code, item name, asset_uid, detail_item, serial_number, brand, or model_specification", @OA\Schema(type="string", minLength=1, maxLength=255, example="Meja")),
      *
      *     @OA\Response(
      *         response=200,
