@@ -30,6 +30,7 @@ class AssetRepository
         if ($search !== '') {
             $query->where(function (Builder $query) use ($search): void {
                 $query->where('serial_number', 'like', "%{$search}%")
+                    ->orWhere('assets.asset_uid', 'like', "%{$search}%")
                     ->orWhere('brand', 'like', "%{$search}%")
                     ->orWhere('model_specification', 'like', "%{$search}%")
                     ->orWhere('detail_item', 'like', "%{$search}%")
@@ -60,8 +61,9 @@ class AssetRepository
             $query->whereHas('assetCode', fn (Builder $code): Builder => $code->where('asset_location_id', $locationId));
         }
 
-        if (isset($filters['asset_item_id'])) {
-            $query->whereHas('assetCode', fn (Builder $code): Builder => $code->where('asset_item_id', $filters['asset_item_id']));
+        $itemId = $filters['asset_item_id'] ?? $filters['item_id'] ?? null;
+        if ($itemId !== null) {
+            $query->whereHas('assetCode', fn (Builder $code): Builder => $code->where('asset_item_id', $itemId));
         }
 
         if (isset($filters['status'])) {
@@ -105,15 +107,24 @@ class AssetRepository
      */
     public function search(int $locationId, ?string $search): Collection
     {
+        $keyword = trim((string) ($search ?? ''));
+
         return Asset::query()
             ->with(['assetCode.classification', 'assetCode.location', 'assetCode.item'])
             ->whereHas('assetCode', fn (Builder $query): Builder => $query->where('asset_location_id', $locationId))
             ->when(
-                filled($search),
-                fn (Builder $query): Builder => $query->where(function (Builder $query) use ($search): void {
+                $keyword !== '',
+                fn (Builder $query): Builder => $query->where(function (Builder $query) use ($keyword): void {
                     $query
-                        ->whereHas('assetCode', fn (Builder $code): Builder => $code->where('full_code', 'like', "%{$search}%"))
-                        ->orWhereHas('assetCode.item', fn (Builder $item): Builder => $item->where('name', 'like', "%{$search}%"));
+                        ->where('assets.asset_uid', 'like', "%{$keyword}%")
+                        ->orWhere('assets.detail_item', 'like', "%{$keyword}%")
+                        ->orWhere('assets.serial_number', 'like', "%{$keyword}%")
+                        ->orWhere('assets.brand', 'like', "%{$keyword}%")
+                        ->orWhere('assets.model_specification', 'like', "%{$keyword}%")
+                        ->orWhereHas('assetCode', function (Builder $code) use ($keyword): void {
+                            $code->where('full_code', 'like', "%{$keyword}%")
+                                ->orWhereHas('item', fn (Builder $item): Builder => $item->where('name', 'like', "%{$keyword}%"));
+                        });
                 }),
             )
             ->orderBy('id')

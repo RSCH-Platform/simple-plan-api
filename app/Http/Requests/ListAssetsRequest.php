@@ -18,10 +18,21 @@ class ListAssetsRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $updates = [];
         $value = $this->input('moved_last_3_months');
 
         if ($value === 'true' || $value === 'false') {
-            $this->merge(['moved_last_3_months' => $value === 'true']);
+            $updates['moved_last_3_months'] = $value === 'true';
+        }
+
+        $search = $this->input('search');
+        if (is_string($search)) {
+            $trimmed = trim($search);
+            $updates['search'] = $trimmed === '' ? null : $trimmed;
+        }
+
+        if ($updates !== []) {
+            $this->merge($updates);
         }
     }
 
@@ -41,6 +52,7 @@ class ListAssetsRequest extends FormRequest
             $prefix.'classification_id' => ['sometimes', 'nullable', 'integer', 'exists:asset_classifications,id'],
             $prefix.'asset_classification_id' => ['sometimes', 'nullable', 'integer', 'exists:asset_classifications,id'],
             $prefix.'asset_type' => ['sometimes', 'nullable', Rule::in(['TIK', 'Sarpras'])],
+            $prefix.'item_id' => ['sometimes', 'nullable', 'integer', 'exists:asset_items,id'],
             $prefix.'asset_item_id' => ['sometimes', 'nullable', 'integer', 'exists:asset_items,id'],
             $prefix.'status' => ['sometimes', 'nullable', Rule::enum(AssetStatus::class)],
             $prefix.'condition' => ['sometimes', 'nullable', Rule::enum(AssetCondition::class)],
@@ -60,6 +72,7 @@ class ListAssetsRequest extends FormRequest
             $prefix.'classification_id' => 'klasifikasi aset',
             $prefix.'asset_classification_id' => 'klasifikasi aset',
             $prefix.'asset_type' => 'tipe aset',
+            $prefix.'item_id' => 'nama barang',
             $prefix.'asset_item_id' => 'nama barang',
             $prefix.'status' => 'status aset',
             $prefix.'condition' => 'kondisi aset',
@@ -84,6 +97,8 @@ class ListAssetsRequest extends FormRequest
             $prefix.'asset_classification_id.integer' => 'Klasifikasi aset tidak valid.',
             $prefix.'asset_classification_id.exists' => 'Klasifikasi aset yang dipilih tidak ditemukan.',
             $prefix.'asset_type.in' => 'Tipe aset yang dipilih tidak valid.',
+            $prefix.'item_id.integer' => 'Nama barang tidak valid.',
+            $prefix.'item_id.exists' => 'Nama barang yang dipilih tidak ditemukan.',
             $prefix.'asset_item_id.integer' => 'Nama barang tidak valid.',
             $prefix.'asset_item_id.exists' => 'Nama barang yang dipilih tidak ditemukan.',
             $prefix.'status.enum' => 'Status aset yang dipilih tidak valid.',

@@ -13,6 +13,18 @@ class SearchAssetsRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $search = $this->input('search');
+
+        if (is_string($search)) {
+            $trimmed = trim($search);
+            $this->merge([
+                'search' => $trimmed === '' ? null : $trimmed,
+            ]);
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */

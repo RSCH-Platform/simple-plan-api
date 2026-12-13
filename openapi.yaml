@@ -1450,6 +1450,7 @@ paths:
       parameters:
         - name: search
           in: query
+          description: Search across asset_uid, full_code, serial_number, brand, model_specification, detail_item, location_detail, notes, item name, location name, and classification name.
           schema: { type: string }
         - name: asset_classification_id
           in: query
@@ -1473,6 +1474,11 @@ paths:
           schema: { type: integer }
         - name: asset_item_id
           in: query
+          description: Legacy alias for item_id.
+          schema: { type: integer }
+        - name: item_id
+          in: query
+          description: Filter by master item ID, through asset_codes.asset_item_id.
           schema: { type: integer }
         - name: status
           in: query
@@ -2280,7 +2286,7 @@ paths:
         - name: search
           in: query
           required: false
-          description: Nomor inventaris atau nama barang yang dicari.
+          description: Kata kunci pencarian pada nomor inventaris (full_code), nama barang, asset_uid, detail_item, serial_number, brand, atau model_specification.
           schema:
             type: string
             minLength: 1

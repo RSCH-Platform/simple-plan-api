@@ -161,7 +161,7 @@ class AssetController extends Controller
         return AssetSearchResource::collection(
             $this->assetService->search(
                 $request->integer('location_id'),
-                $request->string('search')->toString() ?: null,
+                $request->string('search')->trim()->toString() ?: null,
             )
         );
     }
