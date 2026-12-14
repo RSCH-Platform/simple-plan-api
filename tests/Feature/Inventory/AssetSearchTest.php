@@ -192,7 +192,7 @@ test('assets and inventories list endpoints search across all supported fields i
         '5/133/32/34',
         '  5/133/32/34  ',
         $assetWithYear->asset_uid,
-        substr($assetWithYear->asset_uid, 0, 12),
+        substr($assetWithYear->asset_uid, -12),
         'Laptop Admin SIMRS',
         'SN-THINKPAD-9981',
         'lenovo',
