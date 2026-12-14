@@ -60,6 +60,10 @@ test('storeDraft pada controller mengembalikan response 201 dan data draft', fun
         ->assertJsonPath('data.design_request_id', $designRequest->id)
         ->assertJsonPath('data.notes', 'Catatan draft awal');
 
+    expect($response->json('data.url'))
+        ->toStartWith('http')
+        ->toContain('expiration=');
+
     $designRequest->refresh();
     expect($designRequest->status)->toBe(DesignRequestStatus::MenungguPersetujuan);
 });

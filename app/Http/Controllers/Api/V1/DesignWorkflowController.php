@@ -13,6 +13,7 @@ use App\Services\DesignWorkflowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
 
 class DesignWorkflowController extends Controller
@@ -44,7 +45,13 @@ class DesignWorkflowController extends Controller
 
         return response()->json([
             'message' => 'Draft desain berhasil diunggah.',
-            'data' => $draft,
+            'data' => [
+                ...$draft->toArray(),
+                'url' => Storage::temporaryUrl(
+                    $draft->file_object_key,
+                    now()->addMinutes((int) config('filesystems.temporary_url_expiration_minutes', 5)),
+                ),
+            ],
         ], Response::HTTP_CREATED);
     }
 

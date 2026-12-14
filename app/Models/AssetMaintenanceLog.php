@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\Storage;
 
 class AssetMaintenanceLog extends Model
 {
@@ -26,6 +27,11 @@ class AssetMaintenanceLog extends Model
         'proof_photo_size',
     ];
 
+    /** @var list<string> */
+    protected $appends = [
+        'proof_photo_url',
+    ];
+
     /**
      * @return array<string, string>
      */
@@ -37,6 +43,18 @@ class AssetMaintenanceLog extends Model
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
+    }
+
+    public function getProofPhotoUrlAttribute(): ?string
+    {
+        if (! is_string($this->proof_photo_object_key) || $this->proof_photo_object_key === '') {
+            return null;
+        }
+
+        return Storage::temporaryUrl(
+            $this->proof_photo_object_key,
+            now()->addMinutes((int) config('filesystems.temporary_url_expiration_minutes', 5)),
+        );
     }
 
     public function maintenance(): BelongsTo

@@ -180,6 +180,9 @@ test('detail request desain menampilkan file referensi serta draft dan revisi te
     expect($response->json('data.reference_file.url'))
         ->toStartWith('http')
         ->toContain('expiration=');
+    expect($response->json('data.latest_draft.file.url'))
+        ->toStartWith('http')
+        ->toContain('expiration=');
 });
 
 test('detail request desain tanpa file draft atau revisi tetap valid', function (): void {

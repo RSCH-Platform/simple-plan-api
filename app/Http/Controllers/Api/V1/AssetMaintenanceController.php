@@ -15,7 +15,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Storage;
 
 class AssetMaintenanceController extends Controller
 {
@@ -123,14 +122,11 @@ class AssetMaintenanceController extends Controller
 
         $data = $maintenance->toArray();
         $data['logs'] = $maintenance->logs->map(function ($log): array {
+            $logArray = $log->toArray();
+
             return [
-                ...$log->toArray(),
-                'photo_url' => $log->proof_photo_object_key === null
-                    ? null
-                    : Storage::temporaryUrl(
-                        $log->proof_photo_object_key,
-                        now()->addMinutes((int) config('filesystems.temporary_url_expiration_minutes', 5)),
-                    ),
+                ...$logArray,
+                'photo_url' => $logArray['proof_photo_url'] ?? null,
             ];
         });
 

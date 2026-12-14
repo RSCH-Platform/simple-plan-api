@@ -3437,7 +3437,7 @@ components:
         id: { type: integer }
         notes: { type: [string, "null"] }
         file:
-          $ref: "#/components/schemas/DesignReferenceFileMetadata"
+          $ref: "#/components/schemas/DesignReferenceFileDetail"
         uploaded_by:
           $ref: "#/components/schemas/TicketReporterSummary"
         created_at: { type: string, format: date-time }
@@ -3557,6 +3557,7 @@ components:
           uploaded_by_id,
           created_at,
           updated_at,
+          url,
         ]
       properties:
         id: { type: integer }
@@ -3569,6 +3570,10 @@ components:
         uploaded_by_id: { type: integer }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+        url:
+          type: string
+          format: uri
+          description: Temporary signed URL dari disk file aplikasi.
 
     DesignWorkflowRevision:
       type: object

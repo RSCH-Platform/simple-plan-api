@@ -36,6 +36,10 @@ class DesignRequestDetailResource extends DesignRequestResource
                     'original_name' => $this->latestDraft->file_original_name,
                     'mime_type' => $this->latestDraft->file_mime_type,
                     'size' => $this->latestDraft->file_size,
+                    'url' => Storage::temporaryUrl(
+                        $this->latestDraft->file_object_key,
+                        now()->addMinutes((int) config('filesystems.temporary_url_expiration_minutes', 5)),
+                    ),
                 ],
                 'uploaded_by' => [
                     'id' => $this->latestDraft->uploadedBy->id,

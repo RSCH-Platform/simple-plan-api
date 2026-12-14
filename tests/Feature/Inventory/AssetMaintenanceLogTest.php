@@ -108,9 +108,14 @@ test('Petugas yang DITUNJUK berhasil submit log beserta upload foto bukti', func
         $log->proof_photo_object_key,
         now()->addMinutes((int) config('filesystems.temporary_url_expiration_minutes', 5)),
     );
+    expect($response->json('data.proof_photo_url'))
+        ->toStartWith('http')
+        ->toContain($log->proof_photo_object_key);
+
     $this->getJson("/api/v1/asset-maintenances/{$schedule->id}")
         ->assertOk()
-        ->assertJsonPath('data.logs.0.photo_url', $photoUrl);
+        ->assertJsonPath('data.logs.0.photo_url', $photoUrl)
+        ->assertJsonPath('data.logs.0.proof_photo_url', $photoUrl);
 });
 
 test('Petugas LAIN gagal submit log (403 Forbidden)', function (): void {
@@ -161,7 +166,14 @@ test('Setelah log disubmit, status Jadwal Induk menjadi Selesai selama 24 jam da
         'completed_at' => '2026-11-05T09:30:00+07:00',
     ]);
 
-    $response->assertCreated();
+    $response->assertCreated()
+        ->assertJsonPath('data.proof_photo_object_key', null)
+        ->assertJsonPath('data.proof_photo_url', null);
+
+    $this->getJson("/api/v1/asset-maintenances/{$schedule->id}")
+        ->assertOk()
+        ->assertJsonPath('data.logs.0.proof_photo_url', null)
+        ->assertJsonPath('data.logs.0.photo_url', null);
 
     $schedule->refresh();
 

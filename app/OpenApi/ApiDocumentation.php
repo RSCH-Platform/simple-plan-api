@@ -323,6 +323,52 @@ use OpenApi\Annotations as OA;
  * )
  *
  * @OA\Schema(
+ *     schema="AssetMaintenanceLog",
+ *     type="object",
+ *     required={"id","asset_maintenance_id","scheduled_date","work_description","maintenance_result","post_maintenance_condition","started_at","completed_at","proof_photo_object_key","proof_photo_original_name","proof_photo_mime_type","proof_photo_size","proof_photo_url","created_at","updated_at"},
+ *
+ *     @OA\Property(property="id", type="integer", example=1),
+ *     @OA\Property(property="asset_maintenance_id", type="integer", example=3),
+ *     @OA\Property(property="scheduled_date", type="string", format="date", example="2026-11-01"),
+ *     @OA\Property(property="work_description", type="string", example="Pembersihan debu kipas dan pergantian thermal paste"),
+ *     @OA\Property(property="maintenance_result", type="string", example="Suhu laptop kembali dingin dan kipas berputar hening"),
+ *     @OA\Property(property="post_maintenance_condition", type="string", enum={"Baik","Rusak Ringan","Rusak Berat"}, example="Baik"),
+ *     @OA\Property(property="started_at", type="string", format="date-time", example="2026-11-01T02:00:00.000000Z"),
+ *     @OA\Property(property="completed_at", type="string", format="date-time", example="2026-11-01T03:15:00.000000Z"),
+ *     @OA\Property(property="proof_photo_object_key", type="string", nullable=true, example="maintenance_photos/bukti.jpg"),
+ *     @OA\Property(property="proof_photo_original_name", type="string", nullable=true, example="bukti_maintenance.jpg"),
+ *     @OA\Property(property="proof_photo_mime_type", type="string", nullable=true, example="image/jpeg"),
+ *     @OA\Property(property="proof_photo_size", type="integer", nullable=true, example=245760),
+ *     @OA\Property(property="proof_photo_url", type="string", format="uri", nullable=true, description="Temporary signed URL generated from proof_photo_object_key on the configured filesystem disk, or null when no photo was uploaded.", example="https://simple-plan.internal/storage/local/maintenance_photos/bukti.jpg?expiration=1790985600&signature=example"),
+ *     @OA\Property(property="photo_url", type="string", format="uri", nullable=true, description="Alias of proof_photo_url included on GET /asset-maintenances/{id} logs.", example="https://simple-plan.internal/storage/local/maintenance_photos/bukti.jpg?expiration=1790985600&signature=example"),
+ *     @OA\Property(property="created_at", type="string", format="date-time"),
+ *     @OA\Property(property="updated_at", type="string", format="date-time")
+ * )
+ *
+ * @OA\Schema(
+ *     schema="AssetMaintenanceDetail",
+ *     type="object",
+ *     required={"id","asset_code_id","assigned_officer_id","creator_id","maintenance_type","period","next_scheduled_date","status","is_active","last_executed_at","logs","created_at","updated_at"},
+ *
+ *     @OA\Property(property="id", type="integer", example=3),
+ *     @OA\Property(property="asset_code_id", type="integer", example=1),
+ *     @OA\Property(property="assigned_officer_id", type="integer", example=4),
+ *     @OA\Property(property="creator_id", type="integer", example=1),
+ *     @OA\Property(property="maintenance_type", type="string", example="Pembersihan Debu dan Pasta"),
+ *     @OA\Property(property="period", type="string", enum={"weekly","monthly","quarterly","semiannually","yearly"}, example="monthly"),
+ *     @OA\Property(property="next_scheduled_date", type="string", format="date", example="2026-12-01"),
+ *     @OA\Property(property="status", type="string", enum={"terjadwal","selesai","terlambat"}, example="selesai"),
+ *     @OA\Property(property="is_active", type="boolean", example=true),
+ *     @OA\Property(property="last_executed_at", type="string", format="date-time", nullable=true),
+ *     @OA\Property(property="asset_code", type="object", nullable=true),
+ *     @OA\Property(property="assigned_officer", ref="#/components/schemas/User", nullable=true),
+ *     @OA\Property(property="creator", ref="#/components/schemas/User", nullable=true),
+ *     @OA\Property(property="logs", type="array", @OA\Items(ref="#/components/schemas/AssetMaintenanceLog")),
+ *     @OA\Property(property="created_at", type="string", format="date-time"),
+ *     @OA\Property(property="updated_at", type="string", format="date-time")
+ * )
+ *
+ * @OA\Schema(
  *     schema="AssetHistory",
  *     type="object",
  *     required={"id","event_type","is_location_change","created_at"},
@@ -542,10 +588,10 @@ use OpenApi\Annotations as OA;
  *     type="object",
  *     required={"original_name","mime_type","size","url"},
  *
- *     @OA\Property(property="original_name", type="string"),
- *     @OA\Property(property="mime_type", type="string"),
- *     @OA\Property(property="size", type="integer"),
- *     @OA\Property(property="url", type="string", format="uri", description="Temporary signed URL from the configured filesystem disk")
+ *     @OA\Property(property="original_name", type="string", example="draft-poster.png"),
+ *     @OA\Property(property="mime_type", type="string", example="image/png"),
+ *     @OA\Property(property="size", type="integer", example=245760),
+ *     @OA\Property(property="url", type="string", format="uri", description="Temporary signed URL from the configured filesystem disk", example="https://simple-plan.internal/storage/local/design_drafts/1/draft-poster.png?expiration=1790985600&signature=example")
  * )
  *
  * @OA\Schema(
@@ -553,9 +599,9 @@ use OpenApi\Annotations as OA;
  *     type="object",
  *     required={"id","notes","file","uploaded_by","created_at"},
  *
- *     @OA\Property(property="id", type="integer"),
- *     @OA\Property(property="notes", type="string", nullable=true),
- *     @OA\Property(property="file", ref="#/components/schemas/DesignReferenceFileMetadata"),
+ *     @OA\Property(property="id", type="integer", example=1),
+ *     @OA\Property(property="notes", type="string", nullable=true, example="Draft revisi pertama"),
+ *     @OA\Property(property="file", ref="#/components/schemas/DesignReferenceFileDetail"),
  *     @OA\Property(property="uploaded_by", ref="#/components/schemas/TicketReporterSummary"),
  *     @OA\Property(property="created_at", type="string", format="date-time")
  * )
@@ -668,18 +714,19 @@ use OpenApi\Annotations as OA;
  * @OA\Schema(
  *     schema="DesignDraft",
  *     type="object",
- *     required={"id","design_request_id","file_path","file_name","file_size","mime_type","uploaded_by_id","created_at","updated_at"},
+ *     required={"id","design_request_id","file_object_key","file_original_name","file_mime_type","file_size","uploaded_by_id","created_at","updated_at","url"},
  *
  *     @OA\Property(property="id", type="integer", example=1),
  *     @OA\Property(property="design_request_id", type="integer", example=1),
- *     @OA\Property(property="file_path", type="string", example="design_drafts/1/draft.png"),
- *     @OA\Property(property="file_name", type="string", example="draft.png"),
+ *     @OA\Property(property="file_object_key", type="string", example="design_drafts/1/draft.png"),
+ *     @OA\Property(property="file_original_name", type="string", example="draft.png"),
+ *     @OA\Property(property="file_mime_type", type="string", example="image/png"),
  *     @OA\Property(property="file_size", type="integer", example=1048576),
- *     @OA\Property(property="mime_type", type="string", example="image/png"),
  *     @OA\Property(property="notes", type="string", nullable=true, example="Draft revisi pertama"),
  *     @OA\Property(property="uploaded_by_id", type="integer", example=2),
  *     @OA\Property(property="created_at", type="string", format="date-time"),
- *     @OA\Property(property="updated_at", type="string", format="date-time")
+ *     @OA\Property(property="updated_at", type="string", format="date-time"),
+ *     @OA\Property(property="url", type="string", format="uri", description="Temporary signed URL from the configured filesystem disk", example="https://simple-plan.internal/storage/local/design_drafts/1/draft.png?expiration=1790985600&signature=example")
  * )
  *
  * @OA\Schema(
@@ -2637,7 +2684,7 @@ class ApiDocumentation
      *         @OA\JsonContent(
      *             required={"final_file_url","file"},
      *
-     *             @OA\Property(property="final_file_url", type="string", format="uri"),
+     *             @OA\Property(property="final_file_url", type="string", format="uri", description="Temporary signed URL from the configured filesystem disk", example="https://simple-plan.internal/storage/local/design_drafts/1/final.png?expiration=1790985600&signature=example"),
      *             @OA\Property(property="file", ref="#/components/schemas/DesignReferenceFileMetadata")
      *         )
      *     ),
@@ -3598,7 +3645,17 @@ class ApiDocumentation
      *
      *     @OA\Parameter(name="id", in="path", required=true, description="Maintenance schedule ID", @OA\Schema(type="integer")),
      *
-     *     @OA\Response(response=200, description="Asset maintenance schedule details"),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Asset maintenance schedule details",
+     *
+     *         @OA\JsonContent(
+     *             required={"data"},
+     *
+     *             @OA\Property(property="data", ref="#/components/schemas/AssetMaintenanceDetail")
+     *         )
+     *     ),
+     *
      *     @OA\Response(response=401, description="Unauthenticated"),
      *     @OA\Response(response=404, description="Maintenance schedule not found")
      * )
@@ -3656,7 +3713,18 @@ class ApiDocumentation
      *         @OA\Property(property="photo", type="string", format="binary", description="Maintenance proof photo (JPG/PNG, max 5MB)")
      *     ))),
      *
-     *     @OA\Response(response=201, description="Maintenance log recorded successfully and next schedule has been updated"),
+     *     @OA\Response(
+     *         response=201,
+     *         description="Maintenance log recorded successfully and next schedule has been updated",
+     *
+     *         @OA\JsonContent(
+     *             required={"data","message"},
+     *
+     *             @OA\Property(property="data", ref="#/components/schemas/AssetMaintenanceLog"),
+     *             @OA\Property(property="message", type="string", example="Log pemeliharaan berhasil dicatat dan jadwal berikutnya telah diperbarui.")
+     *         )
+     *     ),
+     *
      *     @OA\Response(response=401, description="Unauthenticated"),
      *     @OA\Response(response=403, description="Only the assigned officer can submit a maintenance log"),
      *     @OA\Response(response=404, description="Maintenance schedule not found"),
