@@ -68,7 +68,7 @@ Menangani use case dan workflow:
 - koordinasi Laravel Filesystem untuk fitur file.
 
 Contoh nama Service mengikuti domain, seperti `TicketService`, `AssetService`,
-`MaintenanceService`, atau `DesignRequestService`.
+`AssetMaintenanceService`, atau `DesignRequestService`.
 
 ### Repository
 

@@ -205,7 +205,7 @@ php artisan test --compact --filter=Ticket
 File tertentu:
 
 ```bash
-php artisan test --compact tests/Feature/Helpdesk/TicketVerificationTest.php
+php artisan test --compact tests/Feature/Helpdesk/TicketResolutionVerificationTest.php
 ```
 
 Full suite sebelum merge/release jika memungkinkan:
