@@ -25,7 +25,8 @@ Client/Browser -> HTTPS -> Web Server -> Laravel Application
 ```
 
 MinIO digunakan sebagai object storage production jika sudah tersedia dan
-disetujui.
+disetujui. Fitur Backup/Restore memerlukan disk S3-compatible untuk file
+aplikasi dan bucket backup terpisah.
 
 ---
 
@@ -52,7 +53,7 @@ Server production menyediakan sesuai kebutuhan project:
 - required PHP extensions;
 - web server seperti Nginx atau Apache;
 - MySQL;
-- MinIO jika digunakan;
+- MinIO dan bucket backup terpisah untuk fitur Backup/Restore;
 - HTTPS/SSL;
 - scheduler/cron jika fitur menggunakan Laravel Scheduler;
 - queue worker jika fitur menggunakan Queue.

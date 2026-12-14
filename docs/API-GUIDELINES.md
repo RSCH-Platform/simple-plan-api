@@ -158,10 +158,9 @@ Contoh query parameter:
 ```text
 GET /api/v1/tickets?page=1&per_page=15
 GET /api/v1/tickets?status=baru
-GET /api/v1/tickets?unit_id=3
 GET /api/v1/tickets?date_from=2026-09-01&date_to=2026-09-30
 GET /api/v1/tickets?search=printer
-GET /api/v1/tickets?sort=created_at&direction=desc
+GET /api/v1/tickets?status_sla=melewati_batas
 ```
 
 Field filter dan sort yang diperbolehkan harus eksplisit. Jangan meneruskan
