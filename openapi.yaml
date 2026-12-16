@@ -1,0 +1,4396 @@
+openapi: 3.1.0
+
+info:
+  title: SIMPLE-PLAN API
+  version: 0.1.0
+  description: |
+    Kontrak API backend SIMPLE-PLAN RS Citra Husada.
+    Timestamp menggunakan ISO 8601 UTC pada response. Input waktu menerima ISO 8601
+    dengan offset; waktu tanpa offset ditolak.
+    Filter tanggal YYYY-MM-DD memakai hari Asia/Jakarta.
+
+    File ini dikembangkan bertahap mengikuti SRS dan kebutuhan Sprint.
+    Hanya endpoint dan struktur data yang sudah disepakati yang sebaiknya
+    ditambahkan sebagai kontrak final.
+
+servers:
+  - url: /api/v1
+    description: Current API version
+
+tags:
+  - name: Dashboard
+    description: Statistik kartu dan grafik sesuai role pengguna
+  - name: Design Graphic
+    description: Request desain grafis
+  - name: Helpdesk
+    description: Pengelolaan tiket Helpdesk TIK dan Sarpras
+  - name: Reports
+    description: Statistik dan laporan
+  - name: Assets
+    description: Pencarian asset
+  - name: Units
+    description: Pencarian unit
+  - name: Users
+    description: Pengelolaan dan pencarian user
+  - name: Backups
+    description: Backup MySQL dan file aplikasi di MinIO
+  - name: Backup & Restore
+    description: Pengajuan pemulihan dari arsip backup
+
+paths:
+  /dashboard:
+    get:
+      tags: [Dashboard]
+      summary: Dashboard berdasarkan role
+      operationId: getDashboard
+      description: |
+        Membutuhkan autentikasi. Variant super-admin dan management memakai data
+        seluruh sistem. Koordinator Sarpras hanya menghitung tiket Sarpras serta
+        aset dan kejadian Maintenance selain klasifikasi Alat IT. Petugas hanya
+        melihat tugas yang ditugaskan kepadanya; user hanya melihat aktivitasnya.
+        Charts tersedia untuk super-admin, management, dan koordinator-sarpras.
+        Kalender dan notifikasi diambil melalui API Maintenance dan Notifications.
+        Tren berisi enam bulan kalender termasuk bulan berjalan dalam zona
+        Asia/Jakarta; minggu Maintenance berlangsung Senin sampai Minggu.
+      x-auth-required: true
+      responses:
+        "200":
+          description: Statistik kartu dan grafik untuk role pengguna.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DashboardResponse" }
+        "401": { $ref: "#/components/responses/TicketUnauthenticated" }
+
+  /reports/inventory:
+    get:
+      tags: [Reports]
+      summary: Laporan Inventaris
+      operationId: getInventoryReport
+      description: |
+        Membutuhkan inventory-reports-read dan role super-admin, management, atau
+        koordinator-sarpras. Super admin dan management dapat mengakses seluruh
+        klasifikasi; koordinator-sarpras mengecualikan klasifikasi Alat IT di
+        level query backend. Tidak menggunakan filter periode.
+      x-auth-required: true
+      x-required-permission: inventory-reports-read
+      parameters:
+        - name: classification_id
+          in: query
+          required: false
+          description: Filter berdasarkan ID master klasifikasi (asset_classifications.id).
+          schema: { type: integer }
+        - name: status
+          in: query
+          required: false
+          description: Filter berdasarkan status aset.
+          schema: { type: string, enum: [Digunakan, Tidak Digunakan, Rusak, Dipinjam] }
+        - name: location_id
+          in: query
+          required: false
+          description: Filter berdasarkan ID master lokasi ruangan (asset_locations.id).
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Rekap dan grafik Inventaris.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryReportResponse" }
+        "401": { $ref: "#/components/responses/TicketUnauthenticated" }
+        "403": { $ref: "#/components/responses/TicketForbidden" }
+        "422": { $ref: "#/components/responses/TicketValidationError" }
+
+  /reports/inventory/export:
+    get:
+      tags: [Reports]
+      summary: Ekspor Laporan Inventaris (PDF / XLSX)
+      operationId: exportInventoryReport
+      description: |
+        Membutuhkan inventory-reports-export dan role super-admin, management, atau
+        koordinator-sarpras. Menggunakan query dan pembatasan role yang sama dengan
+        GET /reports/inventory. Format PDF memakai template khusus
+        reports/inventory/pdf.blade.php (rekap, donut SVG klasifikasi, bar kondisi &
+        lokasi, footer halaman); format XLSX multi-sheet (Sheet 1 'Semua Data' +
+        sheet per klasifikasi) dengan baris 1 langsung header tabel dan No.
+        Inventaris/Kode Aset bertipe teks.
+      x-auth-required: true
+      x-required-permission: inventory-reports-export
+      parameters:
+        - name: format
+          in: query
+          required: true
+          description: Format file ekspor.
+          schema: { type: string, enum: [pdf, xlsx] }
+        - name: classification_id
+          in: query
+          required: false
+          schema: { type: integer }
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [Digunakan, Tidak Digunakan, Rusak, Dipinjam] }
+        - name: location_id
+          in: query
+          required: false
+          schema: { type: integer }
+      responses:
+        "200":
+          description: File unduhan laporan inventaris (PDF atau XLSX).
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/TicketUnauthenticated" }
+        "403": { $ref: "#/components/responses/TicketForbidden" }
+        "422": { $ref: "#/components/responses/TicketValidationError" }
+
+  /reports/maintenance:
+    get:
+      tags: [Reports]
+      summary: Laporan Maintenance
+      operationId: getMaintenanceReport
+      description: |
+        Membutuhkan maintenance-reports-read dan role super-admin, management, atau
+        koordinator-sarpras. Super admin dan management dapat melihat seluruh
+        klasifikasi aset; koordinator-sarpras otomatis mengecualikan klasifikasi
+        Alat IT pada level query. Rentang tanggal (periode_awal, periode_akhir)
+        memfilter scheduled_date secara inklusif.
+        presentase_jadwal_selesai = round((jadwal_selesai / jumlah_jadwal) * 100, 2).
+      x-auth-required: true
+      x-required-permission: maintenance-reports-read
+      parameters:
+        - name: periode_awal
+          in: query
+          required: false
+          description: Tanggal awal filter scheduled_date (YYYY-MM-DD).
+          schema: { type: string, format: date }
+        - name: periode_akhir
+          in: query
+          required: false
+          description: Tanggal akhir filter scheduled_date (YYYY-MM-DD).
+          schema: { type: string, format: date }
+        - name: klasifikasi
+          in: query
+          required: false
+          description: Filter berdasarkan asset_classifications.id.
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Rekap dan grafik Maintenance.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MaintenanceReportResponse" }
+        "401": { $ref: "#/components/responses/TicketUnauthenticated" }
+        "403": { $ref: "#/components/responses/TicketForbidden" }
+        "422": { $ref: "#/components/responses/TicketValidationError" }
+
+  /reports/maintenance/export:
+    get:
+      tags: [Reports]
+      summary: Ekspor Laporan Maintenance (PDF / XLSX)
+      operationId: exportMaintenanceReport
+      description: |
+        Membutuhkan maintenance-reports-export dan role super-admin, management,
+        atau koordinator-sarpras. Menggunakan query dan pembatasan role yang sama
+        dengan GET /reports/maintenance. Format PDF memakai template khusus
+        reports/maintenance/pdf.blade.php (rekap, bar vertikal 12 bulan, donut SVG
+        kondisi pasca pemeliharaan, bar petugas, footer halaman); format XLSX
+        multi-sheet (Sheet 1 'Semua Data' + sheet per klasifikasi) dengan baris 1
+        langsung header tabel dan No. Inventaris/Kode Aset bertipe teks.
+      x-auth-required: true
+      x-required-permission: maintenance-reports-export
+      parameters:
+        - name: format
+          in: query
+          required: true
+          description: Format file ekspor.
+          schema: { type: string, enum: [pdf, xlsx] }
+        - name: periode_awal
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: periode_akhir
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: klasifikasi
+          in: query
+          required: false
+          schema: { type: integer }
+      responses:
+        "200":
+          description: File unduhan laporan maintenance (PDF atau XLSX).
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/TicketUnauthenticated" }
+        "403": { $ref: "#/components/responses/TicketForbidden" }
+        "422": { $ref: "#/components/responses/TicketValidationError" }
+
+  /reports/design-graphic:
+    get:
+      tags: [Reports]
+      summary: Laporan Desain Grafis
+      operationId: getDesignGraphicReport
+      description: |
+        Membutuhkan design-reports-read dan role super-admin atau management.
+        Periode wajib dikirim client dan memfilter design_requests.created_at
+        secara inklusif. Durasi penyelesaian dihitung dari completed_at dalam
+        hari, termasuk pecahan hari. Jenis desain dikelompokkan tanpa membedakan
+        huruf besar/kecil dan spasi berlebih; data asli tidak diubah.
+      x-auth-required: true
+      x-required-permission: design-reports-read
+      parameters:
+        - name: periode_awal
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: periode_akhir
+          in: query
+          required: true
+          description: Inklusif dan tidak sebelum periode_awal.
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: Rekap dan grafik Desain Grafis.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesignGraphicReportResponse" }
+        "401": { $ref: "#/components/responses/TicketUnauthenticated" }
+        "403": { $ref: "#/components/responses/TicketForbidden" }
+        "422": { $ref: "#/components/responses/TicketValidationError" }
+
+  /reports/design-graphic/export:
+    get:
+      tags: [Reports]
+      summary: Export laporan Desain Grafis
+      operationId: exportDesignGraphicReport
+      description: |
+        Membutuhkan design-reports-export dan role super-admin atau management.
+        Periode memfilter design_requests.created_at secara inklusif.
+        PDF berisi rekap dan grafik; XLSX berisi lima worksheet rincian dan statistik.
+      x-auth-required: true
+      x-required-permission: design-reports-export
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [pdf, xlsx] }
+        - name: periode_awal
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: periode_akhir
+          in: query
+          required: true
+          description: Inklusif dan tidak sebelum periode_awal.
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: Berkas PDF atau XLSX sebagai attachment.
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/TicketUnauthenticated" }
+        "403": { $ref: "#/components/responses/TicketForbidden" }
+        "422": { $ref: "#/components/responses/TicketValidationError" }
+
+  /reports/helpdesk:
+    get:
+      tags: [Reports]
+      summary: Laporan Helpdesk
+      operationId: getHelpdeskReport
+      description: |
+        Membutuhkan helpdesk-reports-read dan role super-admin, management, atau
+        koordinator-sarpras. Koordinator hanya melihat tiket Sarpras. Periode
+        memfilter tickets.created_at secara inklusif dan wajib dikirim client.
+        Frontend dapat mengisi awal periode enam bulan terakhir. Rata-rata durasi dalam jam;
+        SLA hanya menghitung tiket selesai dengan completed_at dan sla_deadline.
+      x-auth-required: true
+      x-required-permission: helpdesk-reports-read
+      parameters:
+        - name: periode_awal
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: periode_akhir
+          in: query
+          required: true
+          description: Inklusif dan tidak sebelum periode_awal.
+          schema: { type: string, format: date }
+        - name: jenis_layanan
+          in: query
+          required: false
+          description: Jika tidak dikirim atau semua, tampilkan semua layanan dalam cakupan role.
+          schema: { type: string, enum: [semua, tik, sarpras], default: semua }
+      responses:
+        "200":
+          description: Rekap dan grafik Helpdesk.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HelpdeskReportResponse" }
+        "401": { $ref: "#/components/responses/TicketUnauthenticated" }
+        "403": { $ref: "#/components/responses/TicketForbidden" }
+        "422": { $ref: "#/components/responses/TicketValidationError" }
+
+  /reports/helpdesk/export:
+    get:
+      tags: [Reports]
+      summary: Export laporan Helpdesk
+      operationId: exportHelpdeskReport
+      description: |
+        Membutuhkan helpdesk-reports-export. Periode memfilter tickets.created_at
+        secara inklusif. Koordinator Sarpras hanya dapat mengekspor tiket Sarpras.
+        PDF berisi rekap dan grafik; XLSX berisi enam worksheet rincian dan statistik.
+      x-auth-required: true
+      x-required-permission: helpdesk-reports-export
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [pdf, xlsx] }
+        - name: periode_awal
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: periode_akhir
+          in: query
+          required: true
+          description: Inklusif dan tidak sebelum periode_awal.
+          schema: { type: string, format: date }
+        - name: jenis_layanan
+          in: query
+          required: false
+          schema: { type: string, enum: [semua, tik, sarpras], default: semua }
+      responses:
+        "200":
+          description: Berkas PDF atau XLSX sebagai attachment.
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/TicketUnauthenticated" }
+        "403": { $ref: "#/components/responses/TicketForbidden" }
+        "422": { $ref: "#/components/responses/TicketValidationError" }
+
+  /design-reports:
+    get:
+      tags: [Design Graphic]
+      summary: Melihat rekap request desain grafis
+      operationId: listDesignReports
+      description: Periode memfilter rekap dan daftar; search hanya daftar; pagination tidak mengubah rekap. Jenis desain dikelompokkan dari database.
+      x-auth-required: true
+      x-required-permission: design-reports-read
+      parameters:
+        - {
+            name: search,
+            in: query,
+            description: Nomor atau judul request,
+            schema: { type: string, maxLength: 255 },
+          }
+        - {
+            name: start_date,
+            in: query,
+            description: Tanggal request awal (inklusif),
+            schema: { type: string, format: date },
+          }
+        - {
+            name: end_date,
+            in: query,
+            description: Tanggal request akhir (inklusif; tidak sebelum start_date),
+            schema: { type: string, format: date },
+          }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Rekap desain berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesignReportResponse"
+        "401": { $ref: "#/components/responses/TicketUnauthenticated" }
+        "403": { $ref: "#/components/responses/TicketForbidden" }
+        "422": { $ref: "#/components/responses/TicketValidationError" }
+
+  /design-requests:
+    get:
+      tags: [Design Graphic]
+      summary: Melihat daftar request desain grafis
+      operationId: listDesignRequests
+      description: Default scope adalah mine. Scope assigned hanya menampilkan request yang ditugaskan ke user login; scope all khusus Super Admin.
+      x-auth-required: true
+      x-required-permission: design-requests-read
+      parameters:
+        - name: scope
+          in: query
+          required: false
+          description: Cakupan data request yang terlihat.
+          schema:
+            type: string
+            enum: [mine, assigned, all]
+            default: mine
+        - name: search
+          in: query
+          required: false
+          description: Pencarian berdasarkan nomor atau judul request.
+          schema:
+            type: string
+            maxLength: 255
+        - name: status
+          in: query
+          required: false
+          description: Filter status request desain.
+          schema:
+            type: string
+            enum:
+              [
+                baru,
+                ditugaskan,
+                menunggu_persetujuan,
+                perlu_revisi,
+                selesai,
+                ditolak,
+              ]
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Daftar request desain berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesignRequestCollectionResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "422":
+          $ref: "#/components/responses/TicketValidationError"
+
+    post:
+      tags: [Design Graphic]
+      summary: Membuat request desain grafis
+      operationId: createDesignRequest
+      description: Nomor request dibuat otomatis; status awal baru. Pemohon dan unit berasal dari user yang login. File referensi disimpan pada disk aplikasi yang terkonfigurasi.
+      x-auth-required: true
+      x-required-permission: design-requests-create
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/CreateDesignRequestRequest"
+      responses:
+        "201":
+          description: Request desain berhasil dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesignRequestCreateResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "422":
+          $ref: "#/components/responses/TicketValidationError"
+
+  /design-requests/{id}:
+    get:
+      tags: [Design Graphic]
+      summary: Melihat detail request desain grafis
+      operationId: getDesignRequest
+      description: Dapat dilihat oleh pemohon, petugas yang ditugaskan, Super Admin, atau Manajemen. File referensi memiliki temporary signed URL.
+      x-auth-required: true
+      x-required-permission: design-requests-read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Detail request desain berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesignRequestDetailResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "404":
+          $ref: "#/components/responses/TicketNotFound"
+
+  /design-requests/{id}/history:
+    get:
+      tags: [Design Graphic]
+      summary: Melihat riwayat draft dan revisi request desain
+      operationId: getDesignRequestHistory
+      description: Timeline dari aktivitas terlama ke terbaru; hanya Super Admin, pemohon, atau petugas yang ditugaskan.
+      x-auth-required: true
+      x-required-permission: design-requests-read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Riwayat request desain.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesignRequestHistoryResponse" }
+        "401": { $ref: "#/components/responses/TicketUnauthenticated" }
+        "403": { $ref: "#/components/responses/TicketForbidden" }
+        "404": { $ref: "#/components/responses/TicketNotFound" }
+
+  /design-requests/{id}/assignment:
+    put:
+      tags: [Design Graphic]
+      summary: Verifikasi dan penugasan request desain grafis
+      operationId: assignDesignRequest
+      description: Hanya Super Admin dengan permission design-requests-assign dapat menugaskan request berstatus baru kepada pengguna aktif dengan role petugas-tik dan permission design-drafts-upload. Assignment kedua atau status lain ditolak.
+      x-auth-required: true
+      x-required-role: super-admin
+      x-required-permission: design-requests-assign
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DesignRequestAssignmentRequest"
+      responses:
+        "200":
+          description: Request desain berhasil ditugaskan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesignRequestAssignmentResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "404":
+          $ref: "#/components/responses/TicketNotFound"
+        "409":
+          $ref: "#/components/responses/TicketConflict"
+        "422":
+          $ref: "#/components/responses/TicketValidationError"
+
+  /design-requests/{id}/rejections:
+    post:
+      tags: [Design Graphic]
+      summary: Menolak request desain grafis
+      operationId: rejectDesignRequest
+      description: Hanya Super Admin dengan permission design-requests-reject dapat menolak request berstatus baru. Simpan alasan penolakan dan ubah status menjadi ditolak. Request yang ditolak tidak dapat ditugaskan.
+      x-auth-required: true
+      x-required-role: super-admin
+      x-required-permission: design-requests-reject
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DesignRequestRejectionRequest"
+      responses:
+        "200":
+          description: Request desain berhasil ditolak.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesignRequestRejectionResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "404":
+          $ref: "#/components/responses/TicketNotFound"
+        "409":
+          $ref: "#/components/responses/TicketConflict"
+        "422":
+          $ref: "#/components/responses/TicketValidationError"
+
+  /design-requests/{id}/drafts:
+    post:
+      tags: [Design Graphic]
+      summary: Unggah draft desain
+      description: Petugas TIK yang ditugaskan dapat mengunggah draft saat status ditugaskan atau perlu_revisi.
+      operationId: uploadDesignDraft
+      x-auth-required: true
+      x-required-permission: design-drafts-upload
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  { type: string, format: binary, description: Maksimal 10 MB }
+                notes: { type: [string, "null"] }
+      responses:
+        "201":
+          {
+            description: Draft tersimpan,
+            content:
+              {
+                application/json:
+                  {
+                    schema:
+                      {
+                        $ref: "#/components/schemas/DesignWorkflowDraftResponse",
+                      },
+                  },
+              },
+          }
+        "401": { $ref: "#/components/responses/TicketUnauthenticated" }
+        "403": { $ref: "#/components/responses/TicketForbidden" }
+        "404": { $ref: "#/components/responses/TicketNotFound" }
+        "409": { $ref: "#/components/responses/TicketConflict" }
+        "422": { $ref: "#/components/responses/TicketValidationError" }
+
+  /design-requests/{id}/revisions:
+    post:
+      tags: [Design Graphic]
+      summary: Ajukan revisi draft terbaru
+      operationId: createDesignRevision
+      x-auth-required: true
+      x-required-permission: design-requests-revise
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision_note]
+              properties:
+                revision_note: { type: string }
+      responses:
+        "201":
+          {
+            description: Revisi tersimpan,
+            content:
+              {
+                application/json:
+                  {
+                    schema:
+                      {
+                        $ref: "#/components/schemas/DesignWorkflowRevisionResponse",
+                      },
+                  },
+              },
+          }
+        "401": { $ref: "#/components/responses/TicketUnauthenticated" }
+        "403": { $ref: "#/components/responses/TicketForbidden" }
+        "404": { $ref: "#/components/responses/TicketNotFound" }
+        "409": { $ref: "#/components/responses/TicketConflict" }
+        "422": { $ref: "#/components/responses/TicketValidationError" }
+
+  /design-requests/{id}/approvals:
+    post:
+      tags: [Design Graphic]
+      summary: Setujui draft terbaru
+      operationId: approveDesignRequest
+      x-auth-required: true
+      x-required-permission: design-requests-approve
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          {
+            description: Request selesai,
+            content:
+              {
+                application/json:
+                  {
+                    schema:
+                      {
+                        $ref: "#/components/schemas/DesignWorkflowApprovalResponse",
+                      },
+                  },
+              },
+          }
+        "401": { $ref: "#/components/responses/TicketUnauthenticated" }
+        "403": { $ref: "#/components/responses/TicketForbidden" }
+        "404": { $ref: "#/components/responses/TicketNotFound" }
+        "409": { $ref: "#/components/responses/TicketConflict" }
+
+  /design-requests/{id}/final-file:
+    get:
+      tags: [Design Graphic]
+      summary: Ambil metadata dan temporary signed URL file final
+      operationId: downloadDesignFinalFile
+      x-auth-required: true
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          {
+            description: File final tersedia,
+            content:
+              {
+                application/json:
+                  {
+                    schema:
+                      {
+                        $ref: "#/components/schemas/DesignWorkflowFinalFileResponse",
+                      },
+                  },
+              },
+          }
+        "401": { $ref: "#/components/responses/TicketUnauthenticated" }
+        "403": { $ref: "#/components/responses/TicketForbidden" }
+        "404": { $ref: "#/components/responses/TicketNotFound" }
+
+  /backup-settings:
+    get:
+      tags: [Backups]
+      summary: Mengambil pengaturan backup otomatis
+      operationId: getBackupSettings
+      x-auth-required: true
+      x-required-role: super-admin
+      x-required-permission: backups-schedule
+      responses:
+        "200":
+          description: Pengaturan aktif atau nilai awal jika belum pernah disimpan.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/BackupSetting" }
+        "401": { description: Belum terautentikasi. }
+        "403":
+          {
+            description: Bukan Super Admin atau tidak memiliki permission backups-schedule.,
+          }
+    put:
+      tags: [Backups]
+      summary: Memperbarui pengaturan backup otomatis
+      operationId: updateBackupSettings
+      description: |
+        Jam memakai zona Asia/Jakarta. day_of_week 1=Senin sampai 7=Minggu.
+        Frekuensi mingguan wajib menyertakan day_of_week; bulanan wajib menyertakan
+        day_of_month 1–28. Field hari/tanggal yang tidak sesuai frekuensi dilarang.
+      x-auth-required: true
+      x-required-role: super-admin
+      x-required-permission: backups-schedule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BackupSettingUpdate"
+      responses:
+        "200":
+          description: Pengaturan berhasil disimpan.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/BackupSetting" }
+        "401": { description: Belum terautentikasi. }
+        "403":
+          {
+            description: Bukan Super Admin atau tidak memiliki permission backups-schedule.,
+          }
+        "422": { description: Pengaturan tidak valid. }
+
+  /backups:
+    get:
+      tags: [Backups]
+      summary: Menampilkan histori backup
+      operationId: listBackups
+      description: Histori manual, otomatis, dan safety, termasuk proses yang gagal, dari yang terbaru.
+      x-auth-required: true
+      x-required-permission: backups-access
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 15 }
+        - name: type
+          in: query
+          schema: { type: string, enum: [manual, automatic, safety] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, processing, success, failed] }
+        - name: date_from
+          in: query
+          description: Batas awal hari pembuatan histori di Asia/Jakarta (inklusif).
+          schema: { type: string, format: date }
+        - name: date_to
+          in: query
+          description: Batas akhir hari pembuatan histori di Asia/Jakarta (inklusif).
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: Histori backup terurut dari yang terbaru dengan metadata pagination Laravel.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/BackupHistory" }
+                  links: { type: object }
+                  meta: { type: object }
+        "401": { description: Belum terautentikasi. }
+        "403": { description: Tidak memiliki permission backups-access. }
+        "422": { description: Filter atau pagination tidak valid. }
+    post:
+      tags: [Backups]
+      summary: Mengantrekan backup manual
+      operationId: createManualBackup
+      description: |
+        Membutuhkan permission backups-create. Backup dijalankan oleh queue. Permintaan ditolak jika
+        sudah ada backup berstatus pending atau processing.
+      x-auth-required: true
+      x-required-permission: backups-create
+      responses:
+        "202":
+          description: Backup berhasil dimasukkan ke antrean.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, data]
+                properties:
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/BackupHistory" }
+        "401": { description: Belum terautentikasi. }
+        "403": { description: Tidak memiliki permission backups-create. }
+        "409":
+          description: Masih ada backup yang menunggu atau berjalan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BackupError" }
+        "500": { description: Gagal memasukkan backup ke antrean. }
+
+  /backups/{id}:
+    get:
+      tags: [Backups]
+      summary: Melihat detail dan status backup
+      operationId: getBackup
+      x-auth-required: true
+      x-required-permission: backups-access
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Detail proses backup.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/BackupHistory" }
+        "401": { description: Belum terautentikasi. }
+        "403": { description: Tidak memiliki permission backups-access. }
+        "404": { description: Histori backup tidak ditemukan. }
+
+    delete:
+      tags: [Backups]
+      summary: Menghapus file arsip backup
+      operationId: deleteBackup
+      description: Hanya menghapus ZIP dari bucket backup private. Histori, nama file, dan ukuran tetap tersimpan. Penghapusan ulang mengembalikan 204.
+      x-auth-required: true
+      x-required-permission: backups-delete
+      x-required-role: super-admin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "204": { description: File backup dihapus atau sudah tidak tersedia. }
+        "401": { description: Belum terautentikasi. }
+        "403":
+          {
+            description: Bukan Super Admin atau tidak memiliki permission backups-delete.,
+          }
+        "404": { description: Histori backup tidak ditemukan. }
+        "409": { description: Status backup belum berhasil. }
+        "500": { description: Gagal menghapus file backup dari storage. }
+
+  /backups/{id}/download:
+    get:
+      tags: [Backups]
+      summary: Mengunduh arsip backup
+      operationId: downloadBackup
+      description: File ZIP di-stream dari bucket backup private hanya untuk histori sukses.
+      x-auth-required: true
+      x-required-permission: backups-download
+      x-required-role: super-admin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Arsip backup ZIP.
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        "401": { description: Belum terautentikasi. }
+        "403":
+          {
+            description: Bukan Super Admin atau tidak memiliki permission backups-download.,
+          }
+        "404": { description: Histori atau file backup tidak ditemukan. }
+        "409": { description: Status backup belum berhasil. }
+
+  /restores:
+    get:
+      tags: [Backup & Restore]
+      summary: Menampilkan histori restore
+      operationId: listRestores
+      description: |
+        Hanya Super Admin dengan permission restores-access. Histori diurutkan menurut
+        created_at terbaru, lalu id terbaru. start_date dan end_date memfilter
+        tanggal pembuatan histori dalam zona Asia/Jakarta, termasuk kedua batas.
+        backup_source dan safety_backup dimuat dari histori backup; performed_by
+        menggunakan snapshot nama pelaku saat restore diajukan.
+      x-auth-required: true
+      x-required-role: super-admin
+      x-required-permission: restores-access
+      parameters:
+        - name: page
+          in: query
+          description: Nomor halaman.
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: per_page
+          in: query
+          description: Jumlah histori per halaman.
+          schema: { type: integer, minimum: 1, maximum: 100, default: 15 }
+        - name: status
+          in: query
+          description: Filter status restore.
+          schema: { type: string, enum: [pending, processing, success, failed] }
+        - name: backup_history_id
+          in: query
+          description: Filter berdasarkan ID backup sumber.
+          schema: { type: integer, minimum: 1 }
+        - name: start_date
+          in: query
+          description: Tanggal awal created_at dalam zona Asia/Jakarta (inklusif).
+          schema: { type: string, format: date }
+        - name: end_date
+          in: query
+          description: Tanggal akhir created_at dalam zona Asia/Jakarta (inklusif; harus setelah atau sama dengan start_date).
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: Histori restore dengan metadata pagination Laravel.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/RestoreHistory" }
+                  links: { type: object }
+                  meta: { type: object }
+              example:
+                data:
+                  - id: 12
+                    backup_history_id: 7
+                    safety_backup_history_id: null
+                    backup_source:
+                      id: 7
+                      type: manual
+                      status: success
+                      performed_by: { id: 1, name: Admin }
+                      file_name: backup-7.zip
+                      file_size: 2048
+                      file_available: true
+                      started_at: "2026-11-27T01:00:00.000000Z"
+                      finished_at: "2026-11-27T01:01:00.000000Z"
+                      failure_message: null
+                      created_at: "2026-11-27T01:00:00.000000Z"
+                    safety_backup: null
+                    status: pending
+                    current_step: null
+                    performed_by: { id: 1, name: Admin }
+                    started_at: null
+                    finished_at: null
+                    failure_message: null
+                    rollback_status: null
+                    rollback_failure_message: null
+                    created_at: "2026-11-28T02:00:00.000000Z"
+                links:
+                  first: "http://localhost/api/v1/restores?page=1"
+                  last: "http://localhost/api/v1/restores?page=1"
+                  prev: null
+                  next: null
+                meta:
+                  current_page: 1
+                  from: 1
+                  last_page: 1
+                  links:
+                    - { url: null, label: "&laquo; Previous", active: false }
+                    - { url: "http://localhost/api/v1/restores?page=1", label: "1", active: true }
+                    - { url: null, label: "Next &raquo;", active: false }
+                  path: "http://localhost/api/v1/restores"
+                  per_page: 15
+                  to: 1
+                  total: 1
+        "401":
+          description: Belum terautentikasi.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BackupError" }
+              example: { message: "Unauthenticated." }
+        "403":
+          description: Bukan Super Admin atau tidak memiliki permission restores-access.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BackupError" }
+              example: { message: "Anda tidak memiliki izin untuk melakukan tindakan ini." }
+        "422":
+          description: Filter atau pagination tidak valid.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, errors]
+                properties:
+                  message: { type: string }
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items: { type: string }
+              example:
+                message: "The selected status is invalid."
+                errors:
+                  status: ["The selected status is invalid."]
+    post:
+      tags: [Backup & Restore]
+      summary: Mengantrekan restore dari backup
+      operationId: createRestore
+      description: |
+        Hanya Super Admin dengan permission restores-create. Arsip harus tersedia,
+        menggunakan format restore yang didukung, dan kompatibel dengan migration
+        yang telah dijalankan. Permintaan ditolak selama backup, restore, rollback,
+        atau kondisi pemulihan yang belum aman. Proses dijalankan pada queue backups.
+      x-auth-required: true
+      x-required-role: super-admin
+      x-required-permission: restores-create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [backup_history_id, confirmation]
+              properties:
+                backup_history_id: { type: integer, minimum: 1 }
+                confirmation: { type: string, enum: [RESTORE] }
+      responses:
+        "202":
+          description: Restore berhasil dimasukkan ke antrean.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, data]
+                properties:
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/RestoreHistory" }
+        "401": { description: Belum terautentikasi. }
+        "403": { description: Bukan Super Admin atau tidak memiliki permission restores-create. }
+        "404": { description: Histori atau arsip backup tidak ditemukan. }
+        "409": { description: "Backup sumber tidak valid, operasi lain aktif, atau pemulihan belum aman." }
+        "422": { description: Input tidak valid atau confirmation bukan RESTORE. }
+        "500": { description: Gagal memasukkan restore ke antrean. }
+
+  /restores/{id}:
+    get:
+      tags: [Backup & Restore]
+      summary: Melihat detail dan status restore
+      operationId: getRestore
+      description: |
+        Hanya Super Admin dengan permission restores-access. Endpoint detail tetap
+        dapat diakses saat maintenance mode untuk polling, dengan autentikasi dan
+        otorisasi tetap berlaku. Informasi pelaku memakai snapshot nama historis.
+      x-auth-required: true
+      x-required-role: super-admin
+      x-required-permission: restores-access
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Detail restore beserta backup sumber dan safety backup.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/RestoreHistory" }
+        "401": { description: Belum terautentikasi. }
+        "403": { description: Bukan Super Admin atau tidak memiliki permission restores-access. }
+        "404": { description: Histori restore tidak ditemukan. }
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: List all notifications for the authenticated user
+      operationId: listNotifications
+      x-auth-required: true
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 15 }
+      responses:
+        "200":
+          description: Notifications ordered newest first, including read state and pagination.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [
+                    data,
+                    unread_count,
+                    activity,
+                    current_page,
+                    last_page,
+                    per_page,
+                    total,
+                  ]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title, subtitle, icon, color, is_read, created_at]
+                      properties:
+                        id: { type: string, format: uuid }
+                        title: { type: string }
+                        subtitle: { type: string }
+                        icon: { type: [string, "null"] }
+                        color: { type: [string, "null"] }
+                        target:
+                          type: [object, "null"]
+                          description: Navigation metadata. Null for notifications without a detail destination.
+                          properties:
+                            feature: { type: string, example: helpdesk }
+                            service:
+                              {
+                                type: string,
+                                enum: [tik, sarpras],
+                                description: Helpdesk service; other features may use different metadata.,
+                              }
+                            resource_id: { type: integer, example: 123 }
+                        ticket_id:
+                          {
+                            type: [integer, "null"],
+                            description: Present only for Helpdesk notifications.,
+                          }
+                        nomor_tiket:
+                          {
+                            type: [string, "null"],
+                            description: Present only for Helpdesk notifications.,
+                          }
+                        design_request_id: { type: [integer, "null"], description: Present only for design request notifications. }
+                        request_number: { type: [string, "null"], description: Present only for design request notifications. }
+                        maintenance_id: { type: [integer, "null"], description: Present only for maintenance notifications. }
+                        asset_code_id: { type: [integer, "null"] }
+                        full_code: { type: [string, "null"] }
+                        item_name: { type: [string, "null"] }
+                        maintenance_type: { type: [string, "null"] }
+                        scheduled_date: { type: [string, "null"], format: date }
+                        reminder_type: { type: [string, "null"] }
+                        status: { type: [string, "null"], description: Present for Helpdesk, maintenance, and design request notifications. }
+                        is_urgent: { type: [boolean, "null"] }
+                        url:
+                          {
+                            type: [string, "null"],
+                            description: Frontend detail path for ticket, maintenance, or design request notifications.,
+                          }
+                        is_read: { type: boolean }
+                        created_at:
+                          { type: [string, "null"], format: date-time }
+                  unread_count: { type: integer }
+                  activity: { type: array, items: { type: object } }
+                  current_page: { type: integer }
+                  last_page: { type: integer }
+                  per_page: { type: integer }
+                  total: { type: integer }
+        "401": { description: Unauthenticated. }
+        "422": { description: Invalid pagination parameters. }
+
+  /notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark an unread notification belonging to the authenticated user as read
+      operationId: markNotificationAsRead
+      x-auth-required: true
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Message and the authenticated user's first page of notifications, including unread_count.
+        "401": { description: Unauthenticated. }
+        "404": { description: Notification not found or already read. }
+
+  /notifications/read-all:
+    patch:
+      tags: [Notifications]
+      summary: Mark all notifications belonging to the authenticated user as read
+      operationId: markAllNotificationsAsRead
+      x-auth-required: true
+      responses:
+        "200":
+          description: Message and the authenticated user's first page of notifications, including unread_count.
+        "401": { description: Unauthenticated. }
+
+  /assets/{asset}/label:
+    get:
+      tags: [Assets]
+      summary: Preview or download an inventory asset label
+      operationId: getAssetLabel
+      description: |
+        Label contains the RS Citra Husada letterhead, inventory number, name
+        (asset_items.name followed by assets.detail_item when present), location,
+        condition, and a QR code containing the permanent asset UID.
+      x-auth-required: true
+      parameters:
+        - name: asset
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: format
+          in: query
+          schema: { type: string, enum: [html, png, pdf], default: html }
+        - name: width_mm
+          in: query
+          schema: { type: number, minimum: 50, maximum: 150, default: 50 }
+        - name: height_mm
+          in: query
+          schema: { type: number, minimum: 25, maximum: 100, default: 60 }
+      responses:
+        "200":
+          description: The inventory label in the requested format.
+          content:
+            text/html:
+              schema: { type: string }
+            image/png:
+              schema: { type: string, format: binary }
+            application/pdf:
+              schema: { type: string, format: binary }
+        "401": { description: Unauthenticated. }
+        "403": { description: Label access or printing is forbidden. }
+        "404": { description: Asset not found. }
+        "422": { description: Invalid format or label dimensions. }
+
+  /asset-label-exports:
+    post:
+      tags: [Assets]
+      summary: Export inventory labels as a PDF
+      operationId: exportAssetLabels
+      description: |
+        Creates a PDF synchronously. In selected mode labels follow asset_ids order.
+        In all_filtered mode the same filters as GET /assets are applied without
+        pagination, and labels follow descending asset ID order. Only Inventory
+        assets with an asset code can be printed. Each asset requires printLabel
+        authorization. Each PDF page contains one label, sized to width_mm by
+        height_mm with zero page margins. For backward compatibility, omitting
+        selection_mode is equivalent to selected.
+      x-auth-required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [asset_ids, width_mm, height_mm]
+                  properties:
+                    selection_mode:
+                      { type: string, const: selected, default: selected }
+                    asset_ids:
+                      type: array
+                      minItems: 1
+                      uniqueItems: true
+                      items: { type: integer, minimum: 1 }
+                      example: [1, 2, 3]
+                    width_mm:
+                      { type: number, minimum: 50, maximum: 150, example: 50 }
+                    height_mm:
+                      { type: number, minimum: 25, maximum: 100, example: 60 }
+                - type: object
+                  required: [selection_mode, filters, width_mm, height_mm]
+                  properties:
+                    selection_mode: { type: string, const: all_filtered }
+                    filters:
+                      type: object
+                      description: Uses the same filters as GET /assets. page and per_page are accepted but ignored.
+                      properties:
+                        search: { type: string }
+                        location_id: { type: integer }
+                        status:
+                          {
+                            type: string,
+                            enum: [Digunakan, Tidak Digunakan, Rusak, Dipinjam],
+                          }
+                        classification_id: { type: integer }
+                        moved_last_3_months:
+                          {
+                            type: boolean,
+                            description: "When true, requires a location change in the last three months.",
+                          }
+                        asset_location_id:
+                          {
+                            type: integer,
+                            description: "Legacy alias for location_id.",
+                          }
+                        asset_classification_id:
+                          {
+                            type: integer,
+                            description: "Legacy alias for classification_id.",
+                          }
+                        asset_item_id: { type: integer }
+                        condition:
+                          {
+                            type: string,
+                            enum: [Baik, Rusak Ringan, Rusak Berat],
+                          }
+                        purchase_year: { type: integer }
+                        year:
+                          {
+                            type: integer,
+                            description: "Legacy alias for purchase_year.",
+                          }
+                        page:
+                          { type: integer, description: "Ignored for export." }
+                        per_page:
+                          { type: integer, description: "Ignored for export." }
+                    width_mm:
+                      { type: number, minimum: 50, maximum: 150, example: 50 }
+                    height_mm:
+                      { type: number, minimum: 25, maximum: 100, example: 60 }
+      responses:
+        "200":
+          description: PDF with one selected label per page at the requested dimensions.
+          headers:
+            Content-Disposition:
+              schema:
+                {
+                  type: string,
+                  example: 'attachment; filename="asset-labels.pdf"',
+                }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "401": { description: Unauthenticated. }
+        "403":
+          { description: Printing at least one selected asset is forbidden. }
+        "422":
+          {
+            description: "Invalid selection, filters, label dimensions, or no printable assets matched.",
+          }
+
+  /assets:
+    get:
+      tags: [Assets]
+      summary: List inventory assets
+      operationId: listInventoryAssets
+      x-auth-required: true
+      description: Filters are optional, combined with AND, and applied before pagination. Results are ordered by descending asset ID. A true moved_last_3_months value requires at least one location change history within the last three months; false does not restrict the list.
+      parameters:
+        - name: search
+          in: query
+          description: Search across asset_uid, full_code, serial_number, brand, model_specification, detail_item, location_detail, notes, item name, location name, and classification name.
+          schema: { type: string }
+        - name: asset_classification_id
+          in: query
+          description: Legacy alias for classification_id.
+          schema: { type: integer }
+        - name: classification_id
+          in: query
+          description: Filter by current asset classification.
+          schema: { type: integer }
+        - name: asset_type
+          in: query
+          description: TIK for Alat IT classification; Sarpras for all others.
+          schema: { type: string, enum: [TIK, Sarpras] }
+        - name: asset_location_id
+          in: query
+          description: Legacy alias for location_id.
+          schema: { type: integer }
+        - name: location_id
+          in: query
+          description: Filter by current asset room, through asset_codes.asset_location_id.
+          schema: { type: integer }
+        - name: asset_item_id
+          in: query
+          description: Legacy alias for item_id.
+          schema: { type: integer }
+        - name: item_id
+          in: query
+          description: Filter by master item ID, through asset_codes.asset_item_id.
+          schema: { type: integer }
+        - name: status
+          in: query
+          schema:
+            {
+              type: string,
+              enum: [Digunakan, Tidak Digunakan, Rusak, Dipinjam],
+            }
+        - name: condition
+          in: query
+          schema: { type: string, enum: [Baik, Rusak Ringan, Rusak Berat] }
+        - name: purchase_year
+          in: query
+          schema: { type: integer }
+        - name: year
+          in: query
+          description: Legacy alias for purchase_year.
+          schema: { type: integer }
+        - name: moved_last_3_months
+          in: query
+          description: When true, include only assets with a location change in the last three months.
+          schema: { type: boolean }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Paginated assets.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/InventoryAsset" }
+        "401": { description: Unauthenticated. }
+        "403": { description: Inventory access forbidden. }
+        "422": { description: Invalid filter value. }
+    post:
+      tags: [Assets]
+      summary: Registrasi aset fisik
+      operationId: createInventoryAsset
+      x-auth-required: true
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/InventoryAssetInput" }
+          application/json:
+            schema: { $ref: "#/components/schemas/InventoryAssetInput" }
+      responses:
+        "201":
+          description: Aset dan nomor inventaris dibuat.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryAssetResponse" }
+
+  /assets/generate-number:
+    get:
+      tags: [Assets]
+      summary: Pratinjau nomor inventaris berdasarkan tahun pembelian
+      operationId: previewInventoryNumber
+      x-auth-required: true
+      description: Pratinjau tidak mereservasi nomor; nomor final ditetapkan saat aset disimpan.
+      parameters:
+        - name: asset_classification_id
+          in: query
+          required: true
+          schema: { type: integer }
+        - name: asset_location_id
+          in: query
+          required: true
+          schema: { type: integer }
+        - name: asset_item_id
+          in: query
+          required: true
+          schema: { type: integer }
+        - name: year
+          in: query
+          required: true
+          description: Tahun pembelian, 1900–2100.
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Nomor inventaris yang diperkirakan.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      full_code: { type: string }
+
+  /assets/{asset}:
+    parameters:
+      - name: asset
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      tags: [Assets]
+      operationId: getInventoryAsset
+      x-auth-required: true
+      responses:
+        "200":
+          description: Detail aset.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryAssetResponse" }
+    put:
+      tags: [Assets]
+      operationId: updateInventoryAsset
+      x-auth-required: true
+      description: Update parsial; asset_uid tetap. Perubahan nomor tersimpan dalam satu riwayat update.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InventoryAssetInput" }
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/InventoryAssetInput" }
+      responses:
+        "200":
+          description: Aset diperbarui.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryAssetResponse" }
+    post:
+      tags: [Assets]
+      operationId: updateInventoryAssetMultipart
+      x-auth-required: true
+      description: Pembaruan multipart memakai field _method=PUT.
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/InventoryAssetInput"
+                - type: object
+                  properties:
+                    _method: { type: string, enum: [PUT] }
+      responses:
+        "200":
+          description: Aset diperbarui.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryAssetResponse" }
+    delete:
+      tags: [Assets]
+      operationId: deleteInventoryAsset
+      x-auth-required: true
+      responses:
+        "200":
+          {
+            description: Aset dihapus secara soft delete; kode tetap tersimpan.,
+          }
+
+  /assets/uid/{uid}:
+    get:
+      tags: [Inventory - QrCode Label]
+      summary: Get asset by UID after QR scan
+      operationId: getAssetByUid
+      x-auth-required: true
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          description: Permanent asset UID encoded directly in the QR code.
+          schema: { type: string, minLength: 26, maxLength: 26 }
+      responses:
+        "200":
+          description: Asset found.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required:
+                      [
+                        id,
+                        uid,
+                        classification,
+                        asset_code,
+                        location,
+                        detail_location,
+                        name,
+                        detail_name,
+                        brand,
+                        status,
+                      ]
+                    properties:
+                      id: { type: integer }
+                      uid: { type: string }
+                      classification:
+                        {
+                          type: string,
+                          enum: [TIK, SARPRAS],
+                          description: TIK when asset_classifications.name is Alat IT; SARPRAS otherwise.,
+                        }
+                      asset_code:
+                        {
+                          type: [string, "null"],
+                          description: Current asset_codes.full_code; null for an uncoded asset.,
+                        }
+                      location:
+                        {
+                          type: [string, "null"],
+                          description: asset_locations.name.,
+                        }
+                      detail_location:
+                        {
+                          type: [string, "null"],
+                          description: assets.location_detail.,
+                        }
+                      name:
+                        {
+                          type: [string, "null"],
+                          description: asset_items.name.,
+                        }
+                      detail_name:
+                        {
+                          type: [string, "null"],
+                          description: assets.detail_item.,
+                        }
+                      brand:
+                        { type: [string, "null"], description: assets.brand. }
+                      status: { type: string, description: assets.status. }
+        "401": { description: Unauthenticated. }
+        "403": { description: Asset access forbidden. }
+        "404": { description: Asset UID not found. }
+
+  /asset-items:
+    get:
+      tags: [Assets]
+      summary: List inventory item master data
+      operationId: listAssetItems
+      x-auth-required: true
+      description: When location_id is supplied, only item types belonging to an active asset at that location are returned.
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: location_id
+          in: query
+          description: Filter items to those used by an active asset at this location.
+          schema: { type: integer }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Asset item options. Pagination metadata is included when page or per_page is supplied.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/InventoryMaster" }
+        "401": { description: Unauthenticated. }
+        "403": { description: Inventory access forbidden. }
+        "422": { description: Invalid location_id. }
+    post:
+      tags: [Assets]
+      operationId: createAssetItem
+      x-auth-required: true
+      description: Master nama barang. Merek disimpan pada aset fisik.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InventoryMasterInput" }
+      responses:
+        "201": { description: Master barang dibuat. }
+
+  /asset-locations:
+    get:
+      tags: [Assets]
+      summary: List inventory location master data
+      operationId: listAssetLocations
+      x-auth-required: true
+      description: Returns the asset location master data using the existing search and optional pagination behavior.
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Asset location options. Pagination metadata is included when page or per_page is supplied.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/InventoryMaster" }
+        "401": { description: Unauthenticated. }
+        "403": { description: Inventory access forbidden. }
+    post:
+      tags: [Assets]
+      operationId: createAssetLocation
+      x-auth-required: true
+      description: Master lokasi ruangan dengan kode integer unik.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InventoryMasterInput" }
+      responses:
+        "201": { description: Master lokasi dibuat. }
+
+  /tickets:
+    get:
+      tags: [Helpdesk]
+      summary: Melihat daftar tiket
+      operationId: listTickets
+      x-auth-required: true
+      x-required-permission: tickets-access
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - name: service
+          in: query
+          required: false
+          description: Jenis layanan tiket.
+          schema:
+            type: string
+            enum: [tik, sarpras]
+            example: tik
+        - name: status
+          in: query
+          required: false
+          description: Filter status tiket.
+          schema:
+            type: string
+            enum:
+              [
+                baru,
+                diklasifikasi,
+                diproses,
+                eskalasi,
+                terselesaikan,
+                ditutup,
+                ditolak,
+              ]
+            example: baru
+        - name: priority
+          in: query
+          required: false
+          description: Filter prioritas tiket.
+          schema:
+            type: string
+            enum: [critical, high, medium, low]
+            example: high
+        - name: date_from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: date_to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: Batas akhir tanggal dibuat, bersifat inklusif.
+        - name: search
+          in: query
+          required: false
+          description: Pencarian berdasarkan nama reporter atau nama unit tiket.
+          schema:
+            type: string
+            maxLength: 255
+        - name: status_sla
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - melewati_batas
+              - mendekati_batas
+              - tepat_waktu
+          description: Filter tiket berdasarkan status SLA secara on-the-fly.
+      responses:
+        "200":
+          description: Daftar tiket berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketCollectionResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "422":
+          $ref: "#/components/responses/TicketValidationError"
+
+    post:
+      tags: [Helpdesk]
+      summary: Membuat tiket
+      operationId: createTicket
+      description: Reporter dan unit diambil dari authenticated user. Status awal selalu baru.
+      x-auth-required: true
+      x-required-permission: tickets-create
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/CreateTicketRequest"
+      responses:
+        "201":
+          description: Tiket berhasil dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketCreateResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "422":
+          $ref: "#/components/responses/TicketValidationError"
+
+  /tickets/classification-options:
+    get:
+      tags: [Helpdesk]
+      summary: Mengambil opsi klasifikasi tiket
+      operationId: listTicketClassificationOptions
+      description: |
+        Mengembalikan master aktif yang diperlukan form klasifikasi. Service
+        TIK memperoleh quality_categories dan it_tags, sedangkan service
+        Sarpras memperoleh sarpras_categories.
+      x-auth-required: true
+      x-required-permission: tickets-verify
+      parameters:
+        - name: service
+          in: query
+          required: true
+          description: Jenis layanan tiket yang akan diklasifikasikan.
+          schema:
+            type: string
+            enum: [tik, sarpras]
+            example: tik
+      responses:
+        "200":
+          description: Opsi klasifikasi berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClassificationOptionsResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "422":
+          $ref: "#/components/responses/TicketValidationError"
+
+  /tickets/{ticket}:
+    get:
+      tags: [Helpdesk]
+      summary: Melihat detail tiket
+      operationId: showTicket
+      x-auth-required: true
+      x-required-permission: tickets-access
+      parameters:
+        - $ref: "#/components/parameters/TicketId"
+      responses:
+        "200":
+          description: Detail tiket berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketReadResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "404":
+          $ref: "#/components/responses/TicketNotFound"
+
+  /tickets/{ticket}/classify:
+    post:
+      tags: [Helpdesk]
+      summary: Mengklasifikasikan tiket baru
+      operationId: classifyTicket
+      description: |
+        TIK hanya dapat diklasifikasikan Super Admin. Sarpras dapat
+        diklasifikasikan Super Admin atau Koordinator Sarpras. Capability
+        umum endpoint tetap menggunakan permission tickets-verify.
+      x-auth-required: true
+      x-required-permission: tickets-verify
+      parameters:
+        - $ref: "#/components/parameters/TicketId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClassifyTicketRequest"
+      responses:
+        "200":
+          description: Tiket berhasil diklasifikasikan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketActionResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "404":
+          $ref: "#/components/responses/TicketNotFound"
+        "409":
+          $ref: "#/components/responses/TicketConflict"
+        "422":
+          $ref: "#/components/responses/TicketValidationError"
+
+  /tickets/{ticket}/reject:
+    post:
+      tags: [Helpdesk]
+      summary: Menolak tiket baru
+      operationId: rejectTicket
+      description: Actor mengikuti hak klasifikasi service tiket dan tiket harus berstatus baru.
+      x-auth-required: true
+      x-required-permission: tickets-reject
+      parameters:
+        - $ref: "#/components/parameters/TicketId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RejectTicketRequest"
+      responses:
+        "200":
+          description: Tiket berhasil ditolak.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketActionResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "404":
+          $ref: "#/components/responses/TicketNotFound"
+        "409":
+          $ref: "#/components/responses/TicketConflict"
+        "422":
+          $ref: "#/components/responses/TicketValidationError"
+
+  /tickets/{ticket}/assignee-options:
+    get:
+      tags: [Helpdesk]
+      summary: Mencari kandidat petugas assignment
+      operationId: listTicketAssigneeOptions
+      description: |
+        Kandidat TIK dibatasi pada user aktif dengan role Super Admin atau
+        Petugas TIK. Kandidat Sarpras dibatasi pada user aktif dengan role
+        Koordinator Sarpras atau Petugas Sarpras. Search mencocokkan name dan
+        jabatan.
+      x-auth-required: true
+      x-required-permission: tickets-assign
+      parameters:
+        - $ref: "#/components/parameters/TicketId"
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 255
+      responses:
+        "200":
+          description: Kandidat petugas berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssigneeOptionCollectionResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "404":
+          $ref: "#/components/responses/TicketNotFound"
+        "409":
+          $ref: "#/components/responses/TicketConflict"
+        "422":
+          $ref: "#/components/responses/TicketValidationError"
+
+  /tickets/{ticket}/assign:
+    post:
+      tags: [Helpdesk]
+      summary: Assignment atau reassignment tiket
+      operationId: assignTicket
+      description: |
+        TIK hanya dapat di-assign Super Admin kepada Super Admin atau Petugas
+        TIK. Sarpras hanya dapat di-assign Koordinator Sarpras kepada Koordinator
+        Sarpras atau Petugas Sarpras. Assignment pertama dari Diklasifikasi
+        menentukan priority, langsung mengubah status menjadi Diproses, serta
+        mencatat sla_started_at dan SLA deadline.
+        Reassignment dari Diproses hanya mengganti petugas dan assigned_at;
+        waktu mulai serta deadline SLA pertama tidak direset.
+      x-auth-required: true
+      x-required-permission: tickets-assign
+      parameters:
+        - $ref: "#/components/parameters/TicketId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignTicketRequest"
+      responses:
+        "200":
+          description: Assignment atau reassignment berhasil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketActionResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "404":
+          $ref: "#/components/responses/TicketNotFound"
+        "409":
+          $ref: "#/components/responses/TicketConflict"
+        "422":
+          $ref: "#/components/responses/TicketValidationError"
+
+  /tickets/{ticket}/handlings:
+    post:
+      tags: [Helpdesk]
+      summary: Menambahkan riwayat penanganan tiket
+      operationId: createTicketHandling
+      description: |
+        Super Admin dapat menangani tiket TIK dan Sarpras tanpa assignment.
+        Koordinator Sarpras dapat menangani tiket Sarpras tanpa assignment.
+        Petugas TIK dan Petugas Sarpras hanya dapat menangani tiket yang sedang
+        ditugaskan kepadanya sesuai service masing-masing.
+        Tiket Diproses dapat tetap Diproses tanpa status history atau menjadi
+        Terselesaikan dengan status history. tickets.completed_at berasal dari
+        completed_at yang diinput petugas, bukan dari waktu perubahan status.
+        Operasi tidak menghitung ulang SLA. Membutuhkan permission tickets-handle.
+      x-auth-required: true
+      x-required-permission: tickets-handle
+      parameters:
+        - $ref: "#/components/parameters/TicketId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/CreateTicketHandlingRequest"
+      responses:
+        "200":
+          description: Riwayat penanganan berhasil disimpan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketActionResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "404":
+          $ref: "#/components/responses/TicketNotFound"
+        "409":
+          $ref: "#/components/responses/TicketConflict"
+        "422":
+          $ref: "#/components/responses/TicketValidationError"
+
+  /tickets/{ticket}/escalate:
+    post:
+      tags: [Helpdesk]
+      summary: Mengeskalasi tiket Helpdesk
+      operationId: escalateTicket
+      description: |
+        Super Admin dapat mengeskalasi tiket TIK dan Sarpras tanpa assignment.
+        Koordinator Sarpras dapat mengeskalasi tiket Sarpras tanpa assignment.
+        Petugas hanya dapat mengeskalasi tiket yang ditugaskan kepadanya sesuai
+        service. Target eskalasi adalah Manajemen, Vendor, atau Tim Terkait.
+        Membutuhkan permission tickets-handle.
+      x-auth-required: true
+      x-required-permission: tickets-handle
+      parameters:
+        - $ref: "#/components/parameters/TicketId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EscalateTicketRequest"
+      responses:
+        "200":
+          description: Tiket berhasil dieskalasikan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketActionResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "404":
+          $ref: "#/components/responses/TicketNotFound"
+        "409":
+          $ref: "#/components/responses/TicketConflict"
+        "422":
+          $ref: "#/components/responses/TicketValidationError"
+
+  /tickets/{ticket}/de-escalate:
+    post:
+      tags: [Helpdesk]
+      summary: Melanjutkan penanganan tiket setelah eskalasi
+      operationId: deEscalateTicket
+      description: |
+        Cakupan actor sama dengan endpoint eskalasi: Super Admin untuk TIK dan
+        Sarpras, Koordinator Sarpras untuk Sarpras, serta petugas yang ditugaskan
+        sesuai service. Mengembalikan status Eskalasi ke Diproses dan
+        membutuhkan permission tickets-handle.
+      x-auth-required: true
+      x-required-permission: tickets-handle
+      parameters:
+        - $ref: "#/components/parameters/TicketId"
+      responses:
+        "200":
+          description: Tiket kembali diproses.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketActionResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "404":
+          $ref: "#/components/responses/TicketNotFound"
+        "409":
+          $ref: "#/components/responses/TicketConflict"
+
+  /tickets/{ticket}/verify:
+    post:
+      tags: [Helpdesk]
+      summary: Memverifikasi penyelesaian tiket
+      operationId: verifyTicketResolution
+      description: |
+        Hanya reporter tiket yang dapat memverifikasi tiket berstatus
+        Terselesaikan. Verifikasi langsung mengubah status menjadi Ditutup tanpa
+        status perantara Terverifikasi dan mencatat closed_at serta status history.
+      x-auth-required: true
+      parameters:
+        - $ref: "#/components/parameters/TicketId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyTicketRequest"
+      responses:
+        "200":
+          description: Penyelesaian diverifikasi dan tiket ditutup.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketActionResponse"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "404":
+          $ref: "#/components/responses/TicketNotFound"
+        "409":
+          $ref: "#/components/responses/TicketConflict"
+        "422":
+          $ref: "#/components/responses/TicketValidationError"
+
+  /assets/search:
+    get:
+      tags: [Assets]
+      summary: Mencari asset berdasarkan lokasi ruangan, nomor, atau nama
+      operationId: searchAssets
+      description: Mengembalikan aset pada lokasi ruangan yang dipilih. Lokasi aset tidak bergantung pada unit pelapor.
+      x-auth-required: true
+      x-required-permission: tickets-create
+      parameters:
+        - name: location_id
+          in: query
+          required: true
+          description: ID lokasi ruangan pada master asset_locations.
+          schema:
+            type: integer
+            example: 1
+        - name: search
+          in: query
+          required: false
+          description: Kata kunci pencarian pada nomor inventaris (full_code), nama barang, asset_uid, detail_item, serial_number, brand, atau model_specification.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+            example: Meja
+      responses:
+        "200":
+          description: Hasil pencarian asset berhasil diambil.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/InventoryAsset"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "422":
+          description: Parameter pencarian asset tidak valid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketReadError"
+
+  /units/search:
+    get:
+      tags: [Units]
+      summary: Mencari unit berdasarkan nama
+      operationId: searchUnits
+      description: Mengembalikan unit yang unit_name-nya mengandung nilai search.
+      x-auth-required: true
+      x-required-permission: tickets-create
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Nama atau sebagian nama unit yang dicari.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+            example: ICU
+      responses:
+        "200":
+          description: Hasil pencarian unit berhasil diambil.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/UnitSearchResult"
+        "401":
+          $ref: "#/components/responses/TicketUnauthenticated"
+        "403":
+          $ref: "#/components/responses/TicketForbidden"
+        "422":
+          description: Parameter pencarian unit tidak valid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketReadError"
+
+  /users:
+    get:
+      tags: [Users]
+      summary: Daftar user dengan pencarian dan filter
+      description: Daftar user berpaginasi, termasuk akun nonaktif. filter[search] mencari sebagian nama, NIP, atau nama role. filter[role] mencocokkan nama role secara tepat (tanda hubung dan garis bawah diterima). Filter dapat digabungkan.
+      operationId: listUsers
+      x-auth-required: true
+      x-required-permission: users-access
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 15 }
+        - name: filter[search]
+          in: query
+          schema: { type: string }
+        - name: filter[role]
+          in: query
+          schema: { type: string }
+        - name: filter[status_user]
+          in: query
+          schema: { type: string, enum: [Aktif, Nonaktif] }
+        - name: filter[unit_id]
+          in: query
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Daftar user berhasil diambil.
+        "401":
+          description: Pengguna belum terautentikasi.
+        "403":
+          description: Pengguna tidak memiliki permission users-access.
+
+  /users/search:
+    get:
+      tags: [Users]
+      summary: Mencari user berdasarkan nama dan/atau role
+      operationId: searchUsers
+      description: Mengembalikan user aktif (status active dan status_user Aktif) beserta unitnya berdasarkan nama dan/atau role. Setidaknya satu parameter wajib dikirim. Jika keduanya dikirim, kedua filter berlaku.
+      x-auth-required: true
+      x-required-permission: users-access
+      parameters:
+        - name: name
+          in: query
+          required: false
+          description: Nama atau sebagian nama user yang dicari.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+            example: Rani
+        - name: role
+          in: query
+          required: false
+          description: Nama role user yang dicari (pencocokan tepat; tanda hubung dan garis bawah diterima).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+            example: petugas-tik
+      responses:
+        "200":
+          description: Hasil pencarian user berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSearchCollectionResponse"
+        "401":
+          $ref: "#/components/responses/UserSearchUnauthenticated"
+        "403":
+          $ref: "#/components/responses/UserSearchForbidden"
+        "422":
+          $ref: "#/components/responses/UserSearchValidationError"
+
+components:
+  parameters:
+    TicketId:
+      name: ticket
+      in: path
+      required: true
+      schema:
+        type: integer
+      description: ID internal tiket.
+
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+
+    PerPage:
+      name: per_page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 15
+
+  schemas:
+    DashboardResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          oneOf:
+            - $ref: "#/components/schemas/DashboardSystemData"
+            - $ref: "#/components/schemas/DashboardCoordinatorData"
+            - $ref: "#/components/schemas/DashboardTikOfficerData"
+            - $ref: "#/components/schemas/DashboardSarprasOfficerData"
+            - $ref: "#/components/schemas/DashboardUserData"
+    DashboardCharts:
+      type: object
+      required: [tren_tiket_per_bulan, komposisi_status_aset]
+      properties:
+        tren_tiket_per_bulan:
+          type: object
+          description: Enam pasangan YYYY-MM dan jumlah tiket, urut kronologis; bulan kosong bernilai nol.
+          additionalProperties: { type: integer, minimum: 0 }
+        komposisi_status_aset:
+          type: object
+          required: [Digunakan, Tidak Digunakan, Rusak, Dipinjam]
+          properties:
+            Digunakan: { type: integer, minimum: 0 }
+            Tidak Digunakan: { type: integer, minimum: 0 }
+            Rusak: { type: integer, minimum: 0 }
+            Dipinjam: { type: integer, minimum: 0 }
+    DashboardSystemData:
+      type: object
+      required: [variant, summary, charts]
+      properties:
+        variant: { type: string, enum: [super-admin, management] }
+        summary:
+          type: object
+          required: [jumlah_tiket_baru, jumlah_tiket_diproses, jumlah_request_desain_baru, jumlah_aset_rusak, jumlah_jadwal_maintenance_minggu_ini]
+          properties:
+            jumlah_tiket_baru: { type: integer, minimum: 0 }
+            jumlah_tiket_diproses: { type: integer, minimum: 0 }
+            jumlah_request_desain_baru: { type: integer, minimum: 0 }
+            jumlah_aset_rusak: { type: integer, minimum: 0 }
+            jumlah_jadwal_maintenance_minggu_ini: { type: integer, minimum: 0 }
+        charts: { $ref: "#/components/schemas/DashboardCharts" }
+    DashboardCoordinatorData:
+      type: object
+      required: [variant, summary, charts]
+      properties:
+        variant: { type: string, const: koordinator-sarpras }
+        summary:
+          type: object
+          required: [jumlah_tiket_sarpras_baru, jumlah_tiket_sarpras_diproses, jumlah_aset_sarpras_rusak, jumlah_jadwal_maintenance_minggu_ini]
+          properties:
+            jumlah_tiket_sarpras_baru: { type: integer, minimum: 0 }
+            jumlah_tiket_sarpras_diproses: { type: integer, minimum: 0 }
+            jumlah_aset_sarpras_rusak: { type: integer, minimum: 0 }
+            jumlah_jadwal_maintenance_minggu_ini: { type: integer, minimum: 0 }
+        charts: { $ref: "#/components/schemas/DashboardCharts" }
+    DashboardTikOfficerData:
+      type: object
+      required: [variant, summary]
+      properties:
+        variant: { type: string, const: petugas-tik }
+        summary:
+          type: object
+          required: [jumlah_tiket_ditugaskan, jumlah_tiket_diproses, jumlah_tugas_desain_aktif, jumlah_jadwal_maintenance_mendatang]
+          properties:
+            jumlah_tiket_ditugaskan: { type: integer, minimum: 0 }
+            jumlah_tiket_diproses: { type: integer, minimum: 0 }
+            jumlah_tugas_desain_aktif: { type: integer, minimum: 0 }
+            jumlah_jadwal_maintenance_mendatang: { type: integer, minimum: 0 }
+    DashboardSarprasOfficerData:
+      type: object
+      required: [variant, summary]
+      properties:
+        variant: { type: string, const: petugas-sarpras }
+        summary:
+          type: object
+          required: [jumlah_tiket_ditugaskan, jumlah_tiket_diproses, jumlah_jadwal_maintenance_mendatang]
+          properties:
+            jumlah_tiket_ditugaskan: { type: integer, minimum: 0 }
+            jumlah_tiket_diproses: { type: integer, minimum: 0 }
+            jumlah_jadwal_maintenance_mendatang: { type: integer, minimum: 0 }
+    DashboardUserData:
+      type: object
+      required: [variant, summary]
+      properties:
+        variant: { type: string, const: user }
+        summary:
+          type: object
+          required: [jumlah_tiket_aktif, jumlah_tiket_menunggu_verifikasi, jumlah_request_menunggu_persetujuan]
+          properties:
+            jumlah_tiket_aktif: { type: integer, minimum: 0 }
+            jumlah_tiket_menunggu_verifikasi: { type: integer, minimum: 0 }
+            jumlah_request_menunggu_persetujuan: { type: integer, minimum: 0 }
+    BackupSetting:
+      type: object
+      required: [is_active, frequency, backup_time, day_of_week, day_of_month]
+      properties:
+        is_active: { type: boolean }
+        frequency:
+          { type: [string, "null"], enum: [daily, weekly, monthly, null] }
+        backup_time: { type: [string, "null"], example: "02:00" }
+        day_of_week:
+          {
+            type: [integer, "null"],
+            minimum: 1,
+            maximum: 7,
+            description: 1=Senin sampai 7=Minggu.,
+          }
+        day_of_month: { type: [integer, "null"], minimum: 1, maximum: 28 }
+
+    BackupSettingUpdate:
+      type: object
+      required: [is_active, frequency, backup_time]
+      properties:
+        is_active: { type: boolean }
+        frequency: { type: string, enum: [daily, weekly, monthly] }
+        backup_time:
+          {
+            type: string,
+            pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            example: "02:00",
+          }
+        day_of_week: { type: integer, minimum: 1, maximum: 7 }
+        day_of_month: { type: integer, minimum: 1, maximum: 28 }
+
+    BackupHistory:
+      type: object
+      required:
+        [
+          id,
+          type,
+          status,
+          performed_by,
+          file_name,
+          file_size,
+          file_available,
+          started_at,
+          finished_at,
+          failure_message,
+          created_at,
+        ]
+      properties:
+        id: { type: integer }
+        type: { type: string, enum: [manual, automatic, safety] }
+        status: { type: string, enum: [pending, processing, success, failed] }
+        performed_by:
+          type: [object, "null"]
+          description: Backup otomatis menggunakan nama Sistem dengan id null; backup manual dan safety menggunakan snapshot nama pelaku bila tersedia.
+          properties:
+            id: { type: [integer, "null"] }
+            name: { type: string }
+        file_name: { type: [string, "null"] }
+        file_size:
+          { type: [integer, "null"], description: Ukuran ZIP dalam byte. }
+        file_available:
+          {
+            type: boolean,
+            description: Berdasarkan metadata lokasi arsip; keberadaan file di storage diverifikasi saat download.,
+          }
+        started_at: { type: [string, "null"], format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+        failure_message: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+
+    RestoreHistory:
+      type: object
+      required: [id, backup_history_id, safety_backup_history_id, status, current_step, performed_by, started_at, finished_at, failure_message, rollback_status, rollback_failure_message, created_at]
+      properties:
+        id: { type: integer }
+        backup_history_id: { type: integer }
+        safety_backup_history_id: { type: [integer, "null"] }
+        backup_source:
+          description: Backup sumber pada respons GET; tidak disertakan pada respons POST saat relasi belum dimuat.
+          allOf:
+            - { $ref: "#/components/schemas/BackupHistory" }
+        safety_backup:
+          description: Safety backup pada respons GET; null jika belum dibuat. Tidak disertakan pada respons POST saat relasi belum dimuat.
+          oneOf:
+            - { $ref: "#/components/schemas/BackupHistory" }
+            - { type: "null" }
+        status:
+          type: string
+          enum: [pending, processing, success, failed]
+          description: Status proses restore.
+        current_step:
+          type: [string, "null"]
+          enum: [validating_archive, preparing_restore, creating_safety_backup, restoring_database, restoring_minio, restoring_local_storage, verifying_restore, rolling_back, finalizing, null]
+          description: Tahap berjalan; null sebelum dimulai atau setelah selesai dengan aman.
+        performed_by:
+          type: [object, "null"]
+          description: Identitas historis menggunakan snapshot nama pengguna.
+          properties:
+            id: { type: [integer, "null"] }
+            name: { type: string }
+        started_at: { type: [string, "null"], format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+        failure_message: { type: [string, "null"] }
+        rollback_status:
+          type: [string, "null"]
+          enum: [processing, success, failed, null]
+          description: Null jika rollback tidak dijalankan.
+        rollback_failure_message: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+
+    BackupError:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+
+    InventoryMaster:
+      type: object
+      required: [id, code, name]
+      properties:
+        id: { type: integer }
+        code: { type: integer }
+        name: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    InventoryMasterInput:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: integer, minimum: 1 }
+        name: { type: string }
+
+    InventoryAssetInput:
+      type: object
+      description: Semua field wajib saat registrasi; seluruhnya opsional saat update parsial. asset_uid dibuat server.
+      properties:
+        asset_classification_id: { type: integer }
+        asset_location_id: { type: integer, description: Lokasi ruangan. }
+        asset_item_id: { type: integer }
+        purchase_year: { type: [integer, "null"], minimum: 1900, maximum: 2100 }
+        brand: { type: [string, "null"], maxLength: 255 }
+        model_specification: { type: [string, "null"], maxLength: 255 }
+        detail_item: { type: [string, "null"], maxLength: 255 }
+        location_detail: { type: [string, "null"], maxLength: 255 }
+        serial_number: { type: [string, "null"], maxLength: 255 }
+        status:
+          { type: string, enum: [Digunakan, Tidak Digunakan, Rusak, Dipinjam] }
+        condition: { type: string, enum: [Baik, Rusak Ringan, Rusak Berat] }
+        warranty_until: { type: [string, "null"], format: date }
+        notes: { type: [string, "null"] }
+        photo: { type: string, format: binary }
+        calibration_document: { type: string, format: binary }
+        invoice_document: { type: [string, "null"], format: binary }
+
+    InventoryAsset:
+      type: object
+      required: [id, asset_uid, asset_type, status, condition]
+      properties:
+        id:
+          {
+            type: integer,
+            description: Primary key internal dan relasi tickets.asset_id.,
+          }
+        asset_uid:
+          {
+            type: string,
+            minLength: 26,
+            maxLength: 26,
+            description: ULID permanen untuk identitas QR.,
+          }
+        asset_type:
+          type: string
+          enum: [TIK, Sarpras]
+          description: TIK jika nama klasifikasi Alat IT; Sarpras untuk klasifikasi lainnya.
+        asset_code:
+          type: [object, "null"]
+          properties:
+            id: { type: integer }
+            full_code: { type: string }
+            sequence_number: { type: integer }
+            classification: { type: [object, "null"] }
+            location: { type: [object, "null"] }
+            item: { type: [object, "null"] }
+        brand: { type: [string, "null"] }
+        model_specification: { type: [string, "null"] }
+        detail_item: { type: [string, "null"] }
+        location_detail: { type: [string, "null"] }
+        serial_number: { type: [string, "null"] }
+        purchase_year: { type: [integer, "null"] }
+        status: { type: string }
+        condition: { type: string }
+        warranty_until: { type: [string, "null"], format: date }
+        notes: { type: [string, "null"] }
+        photo: { type: [object, "null"] }
+        calibration_document:
+          type: [object, "null"]
+          properties:
+            original_name: { type: [string, "null"] }
+            mime_type: { type: [string, "null"] }
+            size: { type: [integer, "null"] }
+            url:
+              type: [string, "null"]
+              format: uri
+              description: Temporary signed URL dari disk file aplikasi (disertakan pada endpoint detail aset).
+        invoice_document:
+          type: [object, "null"]
+          properties:
+            original_name: { type: [string, "null"] }
+            mime_type: { type: [string, "null"] }
+            size: { type: [integer, "null"] }
+            url:
+              type: [string, "null"]
+              format: uri
+              description: Temporary signed URL dari disk file aplikasi (disertakan pada endpoint detail aset).
+        histories:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssetHistory"
+        maintenance_histories:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssetMaintenanceHistory"
+
+    AssetMaintenanceHistory:
+      type: object
+      required: [id, asset_maintenance_id, post_maintenance_condition]
+      properties:
+        id: { type: integer, example: 1 }
+        asset_maintenance_id: { type: integer, example: 3 }
+        period:
+          type: [string, "null"]
+          enum: [weekly, monthly, quarterly, semiannually, yearly, null]
+          example: monthly
+        executed_at:
+          {
+            type: [string, "null"],
+            format: date-time,
+            example: "2026-11-01T10:15:00.000000Z",
+          }
+        executor_name: { type: [string, "null"], example: "Haris Arifin, S.Kom" }
+        work_description:
+          {
+            type: [string, "null"],
+            example: "Pembersihan debu kipas dan pergantian thermal paste",
+          }
+        maintenance_result:
+          {
+            type: [string, "null"],
+            example: "Suhu laptop kembali dingin dan stabil",
+          }
+        post_maintenance_condition:
+          type: [string, "null"]
+          enum: [Baik, Rusak Ringan, Rusak Berat, null]
+          example: Baik
+        photo_url:
+          {
+            type: [string, "null"],
+            format: uri,
+            description: Temporary URL foto bukti yang dibuat saat respons diminta.
+            example: "https://simple-plan.internal/storage/local/maintenance_photos/bukti.jpg?expires=1790985600&signature=example",
+          }
+
+    AssetHistory:
+      type: object
+      required: [id, event_type, is_location_change, created_at]
+      properties:
+        id: { type: integer, example: 1 }
+        event_type: { type: string, example: updated }
+        old_values:
+          type: [object, "null"]
+          example:
+            location_name: "Gudang Farmasi"
+            asset_location_id: 1
+            full_code: "1/1/1/1/2026"
+        new_values:
+          type: [object, "null"]
+          example:
+            location_name: "Ruang ICU"
+            asset_location_id: 2
+            full_code: "1/2/1/1/2026"
+        is_location_change: { type: boolean, example: true }
+        changed_by_name: { type: [string, "null"], example: "Super Admin" }
+        created_at:
+          {
+            type: string,
+            format: date-time,
+            example: "2026-10-20T10:00:00.000000Z",
+          }
+
+    InventoryAssetResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/InventoryAsset" }
+        message: { type: string }
+
+    UnitSearchResult:
+      type: object
+      additionalProperties: false
+      required: [id, unit_name]
+      properties:
+        id:
+          type: integer
+          example: 1
+        unit_name:
+          type: string
+          example: ICU
+
+    UserSearchResult:
+      type: object
+      additionalProperties: false
+      required: [id, name, unit]
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: Dr. Rani
+        unit:
+          oneOf:
+            - $ref: "#/components/schemas/UserSearchUnit"
+            - type: "null"
+
+    UserSearchUnit:
+      type: object
+      additionalProperties: false
+      required: [id, unit_name]
+      properties:
+        id:
+          type: integer
+          example: 3
+        unit_name:
+          type: string
+          example: ICU
+
+    UserSearchCollectionResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserSearchResult"
+
+    UserSearchError:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties: true
+
+    CreateDesignRequestRequest:
+      type: object
+      required: [title, design_type, description, needed_at]
+      properties:
+        title:
+          type: string
+          maxLength: 100
+          example: Poster edukasi pasien
+        design_type:
+          type: string
+          maxLength: 255
+          description: Jenis desain diisi bebas oleh pemohon, tanpa pilihan nilai tetap.
+          example: Poster edukasi
+        description:
+          type: string
+          example: Poster edukasi untuk ruang tunggu.
+        needed_at:
+          type: string
+          format: date
+          description: Tidak boleh sebelum hari ini.
+          example: "2026-11-15"
+        reference_file:
+          type: [string, "null"]
+          format: binary
+          description: File referensi opsional, maksimal 5 MB.
+
+    DesignRequestRead:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          request_number,
+          title,
+          design_type,
+          description,
+          needed_at,
+          status,
+          requester,
+          unit,
+          reference_file,
+          created_at,
+          updated_at,
+        ]
+      properties:
+        id:
+          type: integer
+        request_number:
+          type: string
+          pattern: "^DGR-[0-9]{4}-[0-9]{6}$"
+          example: DGR-2026-123456
+        title:
+          type: string
+        design_type:
+          type: string
+          description: Jenis desain sesuai teks yang diisi pemohon.
+        description:
+          type: string
+        needed_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+            [
+              baru,
+              ditugaskan,
+              menunggu_persetujuan,
+              perlu_revisi,
+              selesai,
+              ditolak,
+            ]
+        requester:
+          $ref: "#/components/schemas/TicketReporterSummary"
+        unit:
+          $ref: "#/components/schemas/TicketUnitSummary"
+        reference_file:
+          oneOf:
+            - $ref: "#/components/schemas/DesignReferenceFileMetadata"
+            - type: "null"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    DesignReferenceFileMetadata:
+      type: object
+      additionalProperties: false
+      required: [original_name, mime_type, size]
+      properties:
+        original_name:
+          type: string
+        mime_type:
+          type: string
+        size:
+          type: integer
+
+    DesignReportRequest:
+      type: object
+      additionalProperties: false
+      required:
+        [id, request_number, title, unit, status, created_at, completed_at]
+      properties:
+        id: { type: integer }
+        request_number: { type: string, example: DGR-2026-123456 }
+        title: { type: string }
+        unit: { $ref: "#/components/schemas/TicketUnitSummary" }
+        status:
+          {
+            type: string,
+            enum:
+              [
+                baru,
+                ditugaskan,
+                menunggu_persetujuan,
+                perlu_revisi,
+                selesai,
+                ditolak,
+              ],
+          }
+        created_at: { type: string, format: date-time }
+        completed_at: { type: [string, "null"], format: date-time }
+
+    HelpdeskReportResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [summary, charts]
+          properties:
+            summary:
+              type: object
+              additionalProperties: false
+              required: [jumlah_tiket_masuk, jumlah_tiket_selesai, jumlah_tiket_ditolak, rata_rata_waktu_penyelesaian, persentase_sla_tercapai]
+              properties:
+                jumlah_tiket_masuk: { type: integer, minimum: 0 }
+                jumlah_tiket_selesai: { type: integer, minimum: 0 }
+                jumlah_tiket_ditolak: { type: integer, minimum: 0 }
+                rata_rata_waktu_penyelesaian: { type: number, description: "Rata-rata jam, dua angka desimal." }
+                persentase_sla_tercapai: { type: number, description: "Persentase, dua angka desimal." }
+            charts:
+              type: object
+              additionalProperties: false
+              required: [tiket_per_bulan, status_tiket, tiket_per_kategori, sla]
+              properties:
+                tiket_per_bulan:
+                  type: array
+                  items:
+                    type: object
+                    required: [bulan, jumlah]
+                    properties:
+                      bulan: { type: string, pattern: '^\\d{4}-\\d{2}$' }
+                      jumlah: { type: integer, minimum: 0 }
+                status_tiket:
+                  type: object
+                  additionalProperties: false
+                  required: [baru, diklasifikasi, diproses, eskalasi, terselesaikan, ditutup, ditolak]
+                  properties:
+                    baru: { type: integer, minimum: 0 }
+                    diklasifikasi: { type: integer, minimum: 0 }
+                    diproses: { type: integer, minimum: 0 }
+                    eskalasi: { type: integer, minimum: 0 }
+                    terselesaikan: { type: integer, minimum: 0 }
+                    ditutup: { type: integer, minimum: 0 }
+                    ditolak: { type: integer, minimum: 0 }
+                tiket_per_kategori:
+                  type: object
+                  additionalProperties: false
+                  description: Kategori Sarpras dan IT Tag terpisah, masing-masing diurutkan dari jumlah terbanyak. Layanan yang tidak termasuk filter menghasilkan daftar kosong.
+                  required: [sarpras, tik]
+                  properties:
+                    sarpras:
+                      type: array
+                      items:
+                        type: object
+                        required: [kategori, jumlah]
+                        properties:
+                          kategori: { type: string }
+                          jumlah: { type: integer, minimum: 0 }
+                    tik:
+                      type: array
+                      items:
+                        type: object
+                        required: [kategori, jumlah]
+                        properties:
+                          kategori: { type: string }
+                          jumlah: { type: integer, minimum: 0 }
+                sla:
+                  type: object
+                  additionalProperties: false
+                  required: [tercapai, terlambat]
+                  properties:
+                    tercapai: { type: integer, minimum: 0 }
+                    terlambat: { type: integer, minimum: 0 }
+
+    DesignGraphicReportResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [summary, charts]
+          properties:
+            summary:
+              type: object
+              additionalProperties: false
+              required: [jumlah_request_masuk, jumlah_request_selesai, jumlah_request_ditolak, rata_rata_waktu_penyelesaian]
+              properties:
+                jumlah_request_masuk: { type: integer, minimum: 0 }
+                jumlah_request_selesai: { type: integer, minimum: 0 }
+                jumlah_request_ditolak: { type: integer, minimum: 0 }
+                rata_rata_waktu_penyelesaian: { type: number, description: "Rata-rata hari, dua angka desimal." }
+            charts:
+              type: object
+              additionalProperties: false
+              required: [request_per_bulan, status_request, request_per_jenis_desain]
+              properties:
+                request_per_bulan:
+                  type: array
+                  description: Termasuk bulan kosong, urut kronologis.
+                  items:
+                    type: object
+                    required: [bulan, jumlah]
+                    properties:
+                      bulan: { type: string, pattern: '^\\d{4}-\\d{2}$' }
+                      jumlah: { type: integer, minimum: 0 }
+                status_request:
+                  type: object
+                  additionalProperties: false
+                  required: [baru, ditugaskan, menunggu_persetujuan, perlu_revisi, selesai, ditolak]
+                  properties:
+                    baru: { type: integer, minimum: 0 }
+                    ditugaskan: { type: integer, minimum: 0 }
+                    menunggu_persetujuan: { type: integer, minimum: 0 }
+                    perlu_revisi: { type: integer, minimum: 0 }
+                    selesai: { type: integer, minimum: 0 }
+                    ditolak: { type: integer, minimum: 0 }
+                request_per_jenis_desain:
+                  type: array
+                  description: Diurutkan dari jumlah terbanyak. Label menggunakan ejaan pertama setelah spasi dinormalisasi.
+                  items:
+                    type: object
+                    required: [jenis_desain, jumlah]
+                    properties:
+                      jenis_desain: { type: string }
+                      jumlah: { type: integer, minimum: 0 }
+
+    InventoryReportResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [summary, charts]
+          properties:
+            summary:
+              type: object
+              additionalProperties: false
+              required: [total_aset, total_rusak, total_dipinjam]
+              properties:
+                total_aset: { type: integer, minimum: 0 }
+                total_rusak: { type: integer, minimum: 0 }
+                total_dipinjam: { type: integer, minimum: 0 }
+            charts:
+              type: object
+              additionalProperties: false
+              required: [per_klasifikasi, per_kondisi, per_lokasi]
+              properties:
+                per_klasifikasi:
+                  type: array
+                  description: Jumlah aset per klasifikasi, diurutkan dari jumlah terbanyak.
+                  items:
+                    type: object
+                    required: [klasifikasi, jumlah]
+                    properties:
+                      klasifikasi: { type: string }
+                      jumlah: { type: integer, minimum: 0 }
+                per_kondisi:
+                  type: object
+                  additionalProperties: false
+                  required: [Baik, Rusak Ringan, Rusak Berat]
+                  properties:
+                    Baik: { type: integer, minimum: 0 }
+                    Rusak Ringan: { type: integer, minimum: 0 }
+                    Rusak Berat: { type: integer, minimum: 0 }
+                per_lokasi:
+                  type: array
+                  description: Seluruh lokasi ruangan dengan jumlah aset, diurutkan dari jumlah terbanyak (tanpa limit).
+                  items:
+                    type: object
+                    required: [lokasi, jumlah]
+                    properties:
+                      lokasi: { type: string }
+                      jumlah: { type: integer, minimum: 0 }
+
+    MaintenanceReportResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [summary, charts]
+          properties:
+            summary:
+              type: object
+              additionalProperties: false
+              required: [jumlah_jadwal, jadwal_selesai, presentase_jadwal_selesai]
+              properties:
+                jumlah_jadwal: { type: integer, minimum: 0 }
+                jadwal_selesai: { type: integer, minimum: 0 }
+                presentase_jadwal_selesai: { type: number, format: float, minimum: 0, maximum: 100 }
+            charts:
+              type: object
+              additionalProperties: false
+              required: [per_bulan, kondisi_pasca_pemeliharaan, per_petugas]
+              properties:
+                per_bulan:
+                  type: array
+                  description: Selalu 12 bulan berurutan Jan..Des berdasarkan scheduled_date (0 jika kosong).
+                  items:
+                    type: object
+                    required: [bulan, jumlah]
+                    properties:
+                      bulan:
+                        type: string
+                        enum: [Jan, Feb, Mar, Apr, Mei, Jun, Jul, Agu, Sep, Okt, Nov, Des]
+                      jumlah: { type: integer, minimum: 0 }
+                kondisi_pasca_pemeliharaan:
+                  type: object
+                  additionalProperties: false
+                  description: Distribusi kondisi pasca pemeliharaan khusus dari occurrence berstatus selesai.
+                  required: [Baik, Rusak Ringan, Rusak Berat]
+                  properties:
+                    Baik: { type: integer, minimum: 0 }
+                    Rusak Ringan: { type: integer, minimum: 0 }
+                    Rusak Berat: { type: integer, minimum: 0 }
+                per_petugas:
+                  type: array
+                  description: Jumlah occurrence selesai per petugas pelaksana, diurutkan terbanyak ke terkecil (tanpa limit).
+                  items:
+                    type: object
+                    required: [petugas, jumlah]
+                    properties:
+                      petugas: { type: string }
+                      jumlah: { type: integer, minimum: 0 }
+
+    DesignReportResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [total, by_status, by_design_type, requests]
+          properties:
+            total:
+              {
+                type: integer,
+                minimum: 0,
+                description: Jumlah request dalam periode tanpa pengaruh search atau pagination,
+              }
+            by_status:
+              type: object
+              additionalProperties: false
+              required:
+                [
+                  baru,
+                  ditugaskan,
+                  menunggu_persetujuan,
+                  perlu_revisi,
+                  selesai,
+                  ditolak,
+                ]
+              properties:
+                baru: { type: integer, minimum: 0 }
+                ditugaskan: { type: integer, minimum: 0 }
+                menunggu_persetujuan: { type: integer, minimum: 0 }
+                perlu_revisi: { type: integer, minimum: 0 }
+                selesai: { type: integer, minimum: 0 }
+                ditolak: { type: integer, minimum: 0 }
+            by_design_type:
+              type: array
+              description: Jenis desain dinamis, urut jumlah terbanyak lalu nama.
+              items:
+                type: object
+                additionalProperties: false
+                required: [design_type, total]
+                properties:
+                  design_type: { type: string }
+                  total: { type: integer, minimum: 0 }
+            requests:
+              type: object
+              additionalProperties: false
+              required: [data, links, meta]
+              properties:
+                data:
+                  {
+                    type: array,
+                    items: { $ref: "#/components/schemas/DesignReportRequest" },
+                  }
+                links: { $ref: "#/components/schemas/PaginationLinks" }
+                meta: { $ref: "#/components/schemas/PaginationMeta" }
+
+    DesignRequestCollectionResponse:
+      type: object
+      additionalProperties: false
+      required: [data, links, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DesignRequestRead"
+        links:
+          $ref: "#/components/schemas/PaginationLinks"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    DesignRequestDetail:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          request_number,
+          title,
+          design_type,
+          description,
+          needed_at,
+          status,
+          priority,
+          requester,
+          unit,
+          assigned_officer,
+          assigned_at,
+          completed_at,
+          rejection_note,
+          reference_file,
+          latest_draft,
+          latest_revision,
+          created_at,
+          updated_at,
+        ]
+      properties:
+        id: { type: integer }
+        request_number: { type: string, example: DGR-2026-123456 }
+        title: { type: string }
+        design_type: { type: string }
+        description: { type: string }
+        needed_at: { type: string, format: date-time }
+        status:
+          type: string
+          enum:
+            [
+              baru,
+              ditugaskan,
+              menunggu_persetujuan,
+              perlu_revisi,
+              selesai,
+              ditolak,
+            ]
+        priority:
+          type: [string, "null"]
+          enum: [rendah, sedang, tinggi, null]
+        requester:
+          $ref: "#/components/schemas/TicketReporterSummary"
+        unit:
+          $ref: "#/components/schemas/TicketUnitSummary"
+        assigned_officer:
+          oneOf:
+            - $ref: "#/components/schemas/TicketOfficerSummary"
+            - type: "null"
+        assigned_at: { type: [string, "null"], format: date-time }
+        completed_at: { type: [string, "null"], format: date-time }
+        rejection_note: { type: [string, "null"] }
+        reference_file:
+          oneOf:
+            - $ref: "#/components/schemas/DesignReferenceFileDetail"
+            - type: "null"
+        latest_draft:
+          oneOf:
+            - $ref: "#/components/schemas/DesignDraftSummary"
+            - type: "null"
+        latest_revision:
+          oneOf:
+            - $ref: "#/components/schemas/DesignRevisionSummary"
+            - type: "null"
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    DesignReferenceFileDetail:
+      type: object
+      additionalProperties: false
+      required: [original_name, mime_type, size, url]
+      properties:
+        original_name: { type: string }
+        mime_type: { type: string }
+        size: { type: integer }
+        url:
+          type: string
+          format: uri
+          description: Temporary signed URL dari disk file aplikasi.
+
+    DesignDraftSummary:
+      type: object
+      additionalProperties: false
+      required: [id, notes, file, uploaded_by, created_at]
+      properties:
+        id: { type: integer }
+        notes: { type: [string, "null"] }
+        file:
+          $ref: "#/components/schemas/DesignReferenceFileDetail"
+        uploaded_by:
+          $ref: "#/components/schemas/TicketReporterSummary"
+        created_at: { type: string, format: date-time }
+
+    DesignRevisionSummary:
+      type: object
+      additionalProperties: false
+      required: [id, design_draft_id, revision_note, requested_by, created_at]
+      properties:
+        id: { type: integer }
+        design_draft_id: { type: integer }
+        revision_note: { type: string }
+        requested_by:
+          $ref: "#/components/schemas/TicketReporterSummary"
+        created_at: { type: string, format: date-time }
+
+    DesignRequestHistoryDraft:
+      type: object
+      additionalProperties: false
+      required: [type, id, created_at, file, notes, uploaded_by]
+      properties:
+        type: { type: string, const: draft }
+        id: { type: integer }
+        created_at: { type: string, format: date-time }
+        file: { $ref: "#/components/schemas/DesignReferenceFileDetail" }
+        notes: { type: [string, "null"] }
+        uploaded_by: { $ref: "#/components/schemas/TicketReporterSummary" }
+
+    DesignRequestHistoryRevision:
+      type: object
+      additionalProperties: false
+      required: [type, id, created_at, design_draft_id, revision_note, requested_by]
+      properties:
+        type: { type: string, const: revision }
+        id: { type: integer }
+        created_at: { type: string, format: date-time }
+        design_draft_id: { type: integer }
+        revision_note: { type: string }
+        requested_by: { $ref: "#/components/schemas/TicketReporterSummary" }
+
+    DesignRequestHistoryResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/DesignRequestHistoryDraft"
+              - $ref: "#/components/schemas/DesignRequestHistoryRevision"
+
+    DesignRequestAssignmentRequest:
+      type: object
+      additionalProperties: false
+      required: [priority, assigned_officer_id]
+      properties:
+        priority:
+          type: string
+          enum: [rendah, sedang, tinggi]
+          example: sedang
+        assigned_officer_id:
+          type: integer
+          description: ID pengguna aktif dengan role petugas-tik dan permission design-drafts-upload.
+          example: 2
+
+    DesignRequestAssignmentResponse:
+      type: object
+      additionalProperties: false
+      required: [message, data]
+      properties:
+        message:
+          type: string
+          example: Request desain berhasil ditugaskan.
+        data:
+          $ref: "#/components/schemas/DesignRequestDetail"
+
+    DesignRequestRejectionRequest:
+      type: object
+      additionalProperties: false
+      required: [rejection_note]
+      properties:
+        rejection_note:
+          type: string
+          example: Informasi kebutuhan desain belum lengkap.
+
+    DesignRequestRejectionResponse:
+      type: object
+      additionalProperties: false
+      required: [message, data]
+      properties:
+        message:
+          type: string
+          example: Request desain berhasil ditolak.
+        data:
+          $ref: "#/components/schemas/DesignRequestDetail"
+
+    DesignRequestDetailResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/DesignRequestDetail"
+
+    DesignWorkflowDraft:
+      type: object
+      required:
+        [
+          id,
+          design_request_id,
+          file_object_key,
+          file_original_name,
+          file_mime_type,
+          file_size,
+          notes,
+          uploaded_by_id,
+          created_at,
+          updated_at,
+          url,
+        ]
+      properties:
+        id: { type: integer }
+        design_request_id: { type: integer }
+        file_object_key: { type: string }
+        file_original_name: { type: string }
+        file_mime_type: { type: string }
+        file_size: { type: integer }
+        notes: { type: [string, "null"] }
+        uploaded_by_id: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        url:
+          type: string
+          format: uri
+          description: Temporary signed URL dari disk file aplikasi.
+
+    DesignWorkflowRevision:
+      type: object
+      required:
+        [
+          id,
+          design_request_id,
+          design_draft_id,
+          revision_note,
+          requested_by_id,
+          created_at,
+          updated_at,
+        ]
+      properties:
+        id: { type: integer }
+        design_request_id: { type: integer }
+        design_draft_id: { type: integer }
+        revision_note: { type: string }
+        requested_by_id: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    DesignWorkflowDraftResponse:
+      type: object
+      required: [message, data]
+      properties:
+        message: { type: string }
+        data: { $ref: "#/components/schemas/DesignWorkflowDraft" }
+
+    DesignWorkflowRevisionResponse:
+      type: object
+      required: [message, data]
+      properties:
+        message: { type: string }
+        data: { $ref: "#/components/schemas/DesignWorkflowRevision" }
+
+    DesignWorkflowApprovalResponse:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+
+    DesignWorkflowFinalFileResponse:
+      type: object
+      required: [final_file_url, file]
+      properties:
+        final_file_url:
+          { type: string, format: uri, description: Temporary signed URL }
+        file: { $ref: "#/components/schemas/DesignReferenceFileMetadata" }
+
+    DesignRequestCreateResponse:
+      type: object
+      additionalProperties: false
+      required: [message, data]
+      properties:
+        message:
+          type: string
+          example: Request desain berhasil dibuat.
+        data:
+          $ref: "#/components/schemas/DesignRequestRead"
+
+    TicketRead:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - ticket_number
+        - service
+        - category
+        - tik_detail
+        - sarpras_detail
+        - description
+        - status
+        - rejection_reason
+        - priority
+        - asset
+        - reporter
+        - unit
+        - assigned_officer
+        - classified_by
+        - initial_evidence
+        - classified_at
+        - assigned_at
+        - sla_started_at
+        - sla_deadline
+        - completed_at
+        - closed_at
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+          example: 1
+        ticket_number:
+          type: string
+          pattern: "^(TIK|SPR)-[0-9]{4}-[0-9]{6}$"
+          example: TIK-2026-000001
+        service:
+          type: string
+          enum: [tik, sarpras]
+          description: Jenis layanan tiket.
+          example: tik
+        category:
+          type:
+            - string
+            - "null"
+          description: Label kompatibilitas yang diturunkan dari detail klasifikasi tiket.
+          example: Perangkat Komputer
+        tik_detail:
+          anyOf:
+            - $ref: "#/components/schemas/TicketTikDetail"
+            - type: "null"
+        sarpras_detail:
+          anyOf:
+            - $ref: "#/components/schemas/TicketSarprasDetail"
+            - type: "null"
+        description:
+          type: string
+          example: Komputer tidak dapat menyala.
+        status:
+          type: string
+          enum:
+            [
+              baru,
+              diklasifikasi,
+              diproses,
+              eskalasi,
+              terselesaikan,
+              ditutup,
+              ditolak,
+            ]
+          example: baru
+        rejection_reason:
+          type:
+            - string
+            - "null"
+          description: Field kompatibilitas dari notes status history penolakan terbaru.
+          example: Informasi kerusakan tidak sesuai.
+        priority:
+          type:
+            - string
+            - "null"
+          enum: [critical, high, medium, low, null]
+          example: high
+        asset:
+          anyOf:
+            - $ref: "#/components/schemas/AssetSummary"
+            - type: "null"
+        reporter:
+          $ref: "#/components/schemas/UserSummary"
+        unit:
+          $ref: "#/components/schemas/UnitSummary"
+        assigned_officer:
+          anyOf:
+            - $ref: "#/components/schemas/UserSummary"
+            - type: "null"
+        classified_by:
+          anyOf:
+            - $ref: "#/components/schemas/UserSummary"
+            - type: "null"
+        initial_evidence:
+          anyOf:
+            - $ref: "#/components/schemas/FileMetadata"
+            - type: "null"
+        classified_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        assigned_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        sla_started_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: Waktu tiket pertama kali masuk Diproses dan SLA mulai berjalan.
+        sla_deadline:
+          type:
+            - string
+            - "null"
+          format: date-time
+        completed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        closed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        handlings:
+          type: array
+          description: Tersedia pada response detail dan pembaruan penanganan.
+          items:
+            $ref: "#/components/schemas/TicketHandling"
+        status_histories:
+          type: array
+          description: Tersedia pada response detail tiket.
+          items:
+            $ref: "#/components/schemas/TicketStatusHistory"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    UserSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+
+    UnitSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+
+    AssetSummary:
+      type: object
+      additionalProperties: false
+      required: [id, asset_number, name, brand, location, status]
+      properties:
+        id:
+          type: integer
+        asset_number:
+          type: string
+        name:
+          type: string
+        brand:
+          type:
+            - string
+            - "null"
+        location:
+          type:
+            - string
+            - "null"
+        status:
+          type: string
+
+    TicketStatusHistory:
+      type: object
+      additionalProperties: false
+      required: [id, from_status, to_status, changed_by, notes, created_at]
+      properties:
+        id:
+          type: integer
+        from_status:
+          type:
+            - string
+            - "null"
+          enum:
+            [
+              baru,
+              diklasifikasi,
+              ditugaskan,
+              diproses,
+              eskalasi,
+              terselesaikan,
+              terverifikasi,
+              ditutup,
+              ditolak,
+              null,
+            ]
+        to_status:
+          type: string
+          enum:
+            [
+              baru,
+              diklasifikasi,
+              ditugaskan,
+              diproses,
+              eskalasi,
+              terselesaikan,
+              terverifikasi,
+              ditutup,
+              ditolak,
+            ]
+        changed_by:
+          anyOf:
+            - $ref: "#/components/schemas/UserSummary"
+            - type: "null"
+        notes:
+          type:
+            - string
+            - "null"
+        created_at:
+          type: string
+          format: date-time
+
+    TicketNamedReference:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+
+    ClassificationOptionsResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [service, quality_categories, it_tags, sarpras_categories]
+          properties:
+            service:
+              type: string
+              enum: [tik, sarpras]
+            quality_categories:
+              type: array
+              description: Berisi data hanya ketika service adalah tik.
+              items:
+                $ref: "#/components/schemas/TicketNamedReference"
+            it_tags:
+              type: array
+              description: Berisi IT tag aktif hanya ketika service adalah tik.
+              items:
+                $ref: "#/components/schemas/TicketNamedReference"
+            sarpras_categories:
+              type: array
+              description: Berisi kategori aktif hanya ketika service adalah sarpras.
+              items:
+                $ref: "#/components/schemas/TicketNamedReference"
+
+    TicketTikDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - quality_category
+        - it_tag
+        - custom_it_tag_text
+      properties:
+        quality_category:
+          $ref: "#/components/schemas/TicketNamedReference"
+        it_tag:
+          $ref: "#/components/schemas/TicketNamedReference"
+        custom_it_tag_text:
+          type:
+            - string
+            - "null"
+
+    TicketSarprasDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - sarpras_category
+      properties:
+        sarpras_category:
+          $ref: "#/components/schemas/TicketNamedReference"
+
+    FileMetadata:
+      type: object
+      additionalProperties: false
+      required:
+        - original_name
+        - mime_type
+        - size
+      properties:
+        original_name:
+          type: string
+          example: kerusakan-komputer.jpg
+        mime_type:
+          type: string
+          example: image/jpeg
+        size:
+          type: integer
+          description: Ukuran file dalam byte.
+          example: 245760
+        url:
+          type: string
+          format: uri
+          description: Temporary URL yang hanya disertakan pada response detail/show ticket dan dihasilkan saat runtime dari object key pada configured filesystem disk.
+          example: https://simple-plan.internal/storage/local/helpdesk/evidence/example.jpg?expires=1790985600&signature=example
+
+    CreateTicketRequest:
+      type: object
+      required:
+        - service
+        - description
+      properties:
+        service:
+          type: string
+          enum: [tik, sarpras]
+          example: tik
+        asset_id:
+          type:
+            - integer
+            - "null"
+          description: Asset aktif yang terkait dengan tiket, jika ada.
+        description:
+          type: string
+        initial_evidence:
+          type:
+            - string
+            - "null"
+          format: binary
+
+    TicketCreateResponse:
+      type: object
+      required:
+        - message
+        - data
+      properties:
+        message:
+          type: string
+          example: Tiket berhasil dibuat.
+        data:
+          $ref: "#/components/schemas/TicketRead"
+
+    RejectTicketRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          example: Informasi kerusakan tidak sesuai.
+
+    ClassifyTicketRequest:
+      description: Request dipilih berdasarkan service ticket pada path.
+      oneOf:
+        - $ref: "#/components/schemas/ClassifyTikTicketRequest"
+        - $ref: "#/components/schemas/ClassifySarprasTicketRequest"
+
+    ClassifyTikTicketRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - quality_category_id
+        - it_tag_id
+      properties:
+        quality_category_id:
+          type: integer
+        it_tag_id:
+          type: integer
+        custom_it_tag_text:
+          type:
+            - string
+            - "null"
+          maxLength: 255
+          description: Opsional dan hanya boleh diisi ketika IT Tag adalah Lain-lain.
+
+    ClassifySarprasTicketRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - sarpras_category_id
+      properties:
+        sarpras_category_id:
+          type: integer
+          description: ID kategori aktif Sarpras, Elektronik, atau Alkes.
+    AssignTicketRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - assigned_officer_id
+      properties:
+        assigned_officer_id:
+          type: integer
+          example: 2
+        priority:
+          type: string
+          enum: [critical, high, medium, low]
+          description: Wajib pada assignment pertama dan tidak boleh dikirim saat reassignment.
+
+    AssigneeOption:
+      type: object
+      additionalProperties: false
+      required: [id, name, jabatan]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        jabatan:
+          type:
+            - string
+            - "null"
+
+    AssigneeOptionCollectionResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssigneeOption"
+
+    EscalateTicketRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - target
+        - notes
+      properties:
+        target:
+          type: string
+          enum: ["Manajemen", "Vendor", "Tim Terkait"]
+          example: Vendor
+        notes:
+          type: string
+          minLength: 5
+          example: Perlu bantuan teknisi eksternal karena kerusakan komponen utama.
+
+    VerifyTicketRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - is_approved
+      properties:
+        is_approved:
+          type: boolean
+          example: true
+        keterangan_kendala:
+          type: string
+          description: Diperlukan jika is_approved bernilai false.
+          example: Perangkat masih belum menyala secara normal.
+
+    CreateTicketHandlingRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - notes
+        - status
+        - started_at
+        - completed_at
+      properties:
+        notes:
+          type: string
+          example: Kabel daya dikencangkan dan perangkat diuji.
+        status:
+          type: string
+          enum: [diproses, terselesaikan]
+          description: >-
+            Status target disimpan pada tickets.status, bukan ticket_handlings.
+            Tiket Diproses menerima diproses atau terselesaikan.
+          example: diproses
+        started_at:
+          type: string
+          format: date-time
+          description: Waktu mulai perbaikan; wajib ISO 8601 dengan offset.
+        completed_at:
+          type: string
+          format: date-time
+          description: >-
+            Waktu selesai perbaikan; wajib ISO 8601 dengan offset dan sama atau setelah started_at.
+        result_photo:
+          type:
+            - string
+            - "null"
+          format: binary
+
+    TicketHandling:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - notes
+        - status
+        - started_at
+        - completed_at
+        - handled_by
+        - result_photo
+        - created_at
+      properties:
+        id:
+          type: integer
+          example: 1
+        notes:
+          type: string
+          example: Kabel daya dikencangkan dan perangkat diuji.
+        status:
+          type: string
+          enum: [diproses, terselesaikan]
+          description: Status tiket saat ini; bukan kolom pada ticket_handlings.
+          example: diproses
+        started_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        completed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        handled_by:
+          $ref: "#/components/schemas/UserSummary"
+        result_photo:
+          anyOf:
+            - $ref: "#/components/schemas/FileMetadata"
+            - type: "null"
+        created_at:
+          type: string
+          format: date-time
+
+    TicketActionResponse:
+      type: object
+      required:
+        - message
+        - data
+      properties:
+        message:
+          type: string
+          example: Tiket berhasil diverifikasi.
+        data:
+          $ref: "#/components/schemas/TicketRead"
+
+    TicketCollectionResponse:
+      type: object
+      required:
+        - data
+        - links
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/TicketRead"
+        links:
+          $ref: "#/components/schemas/PaginationLinks"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    TicketReadResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: "#/components/schemas/TicketRead"
+
+    PaginationLinks:
+      type: object
+      required:
+        - first
+        - last
+        - prev
+        - next
+      properties:
+        first:
+          type: string
+          format: uri
+        last:
+          type: string
+          format: uri
+        prev:
+          type:
+            - string
+            - "null"
+          format: uri
+        next:
+          type:
+            - string
+            - "null"
+          format: uri
+
+    PaginationMeta:
+      type: object
+      required:
+        - current_page
+        - from
+        - last_page
+        - links
+        - path
+        - per_page
+        - to
+        - total
+      properties:
+        current_page:
+          type: integer
+          example: 1
+        from:
+          type:
+            - integer
+            - "null"
+        last_page:
+          type: integer
+          example: 3
+        links:
+          type: array
+          items:
+            type: object
+            properties:
+              url:
+                type:
+                  - string
+                  - "null"
+                format: uri
+              label:
+                type: string
+              page:
+                type:
+                  - integer
+                  - "null"
+              active:
+                type: boolean
+        path:
+          type: string
+          format: uri
+        per_page:
+          type: integer
+          example: 15
+        to:
+          type:
+            - integer
+            - "null"
+        total:
+          type: integer
+          example: 42
+
+    TicketReadError:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties: true
+
+  responses:
+    UserSearchUnauthenticated:
+      description: Pengguna belum terautentikasi.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/UserSearchError"
+          example:
+            message: Unauthenticated.
+
+    UserSearchForbidden:
+      description: Pengguna tidak memiliki permission users-access.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/UserSearchError"
+          example:
+            message: User does not have the right permissions.
+
+    UserSearchValidationError:
+      description: Parameter pencarian user tidak valid.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/UserSearchError"
+          example:
+            message: The name field is required.
+            errors:
+              name:
+                - The name field is required.
+
+    TicketUnauthenticated:
+      description: Pengguna belum terautentikasi.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/TicketReadError"
+          example:
+            message: Unauthenticated.
+
+    TicketForbidden:
+      description: Pengguna tidak memiliki permission yang dibutuhkan endpoint.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/TicketReadError"
+          example:
+            message: User does not have the right permissions.
+
+    TicketNotFound:
+      description: Tiket tidak ditemukan.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/TicketReadError"
+          example:
+            message: Resource not found.
+
+    TicketValidationError:
+      description: Data request tiket tidak valid.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/TicketReadError"
+          example:
+            message: The selected service is invalid.
+            errors:
+              service:
+                - The selected service is invalid.
+
+    TicketConflict:
+      description: Status tiket tidak mengizinkan aksi workflow.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/TicketReadError"
+          example:
+            message: Status tiket tidak dapat diubah dari ditutup menjadi diklasifikasi.

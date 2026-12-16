@@ -1,160 +1,156 @@
-<laravel-boost-guidelines>
-=== foundation rules ===
+# SIMPLE-PLAN API Development Guide
 
-# Laravel Boost Guidelines
+SIMPLE-PLAN adalah sistem internal RS Citra Husada untuk Helpdesk,
+Inventaris, Maintenance, Graphic Design Request, Notification, Reporting,
+Backup, dan fitur terkait.
 
-The Laravel Boost guidelines are specifically curated by Laravel maintainers for this application. These guidelines should be followed closely to ensure the best experience when building Laravel applications.
+Repository ini berisi backend/API Laravel.
 
-## Foundational Context
+---
 
-This application is a Laravel application running on PHP 8.4. You are an expert with the Laravel ecosystem. Always use the APIs that match the installed major version of each package — do not assume a version.
+## 1. Source of Truth
 
-Before relying on a package's API, confirm its installed version:
-- PHP packages: run `composer show --direct` to list direct dependencies with versions, or `composer show <vendor/package>` for a single package.
-- JS packages: check `package.json` for the installed versions.
+Gunakan sumber berikut sesuai urutan:
 
-## Skills Activation
+1. Task/request saat ini.
+2. `docs/SRS.md` untuk requirement dan business flow.
+3. `openapi.yaml` untuk kontrak API formal.
+4. Dokumentasi teknis di `docs/`.
+5. Existing code conventions.
 
-This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain—don't wait until you're stuck.
+Dokumentasi teknis:
 
-## Conventions
+- `docs/BACKEND-ARCHITECTURE.md`
+- `docs/DATABASE.md`
+- `docs/API-GUIDELINES.md`
+- `docs/TESTING.md`
+- `docs/DEPLOYMENT.md`
 
-- You must follow all existing code conventions used in this application. When creating or editing a file, check sibling files for the correct structure, approach, and naming.
-- Use descriptive names for variables and methods. For example, `isRegisteredForDiscounts`, not `discount()`.
-- Check for existing components to reuse before writing a new one.
+Task, sprint, dan progress tracking dikelola di Trello. Jangan membuat
+dokumen tracking duplikatif seperti `CURRENT-SPRINT`, `TASKS`, `BACKLOG`,
+`STATUS`, atau `ROADMAP` di repository ini.
 
-## Verification Scripts
+SRS masih berkembang. Jangan mengarang role permission, status transition,
+schema, endpoint, atau business rule yang belum jelas. Jika requirement
+ambigu atau bertentangan, laporkan sebelum mengambil keputusan product-level.
 
-- Do not create verification scripts or tinker when tests cover that functionality and prove they work. Unit and feature tests are more important.
+---
 
-## Application Structure & Architecture
+## 2. Project Stack
 
-- Stick to existing directory structure; don't create new base folders without approval.
-- Do not change the application's dependencies without approval.
+- Laravel backend/API.
+- REST API + JSON.
+- MySQL untuk data terstruktur.
+- Laravel Filesystem untuk seluruh operasi file.
+- Local storage boleh digunakan saat development.
+- MinIO production dapat digunakan melalui S3-compatible driver.
+- Pest digunakan untuk testing jika sesuai konfigurasi project.
 
-## Frontend Bundling
+Sebelum memakai API Laravel/package yang version-specific, cek
+`composer.json`, package terpasang, dan dokumentasi Laravel Boost jika berguna.
 
-- If the user doesn't see a frontend change reflected in the UI, it could mean they need to run `npm run build`, `npm run dev`, or `composer run dev`. Ask them.
+Jangan menambah, menghapus, atau upgrade dependency kecuali task memang
+membutuhkan.
 
-## Documentation Files
+---
 
-- You must only create documentation files if explicitly requested by the user.
+## 3. Architecture Direction
 
-## Replies
+Ikuti arah utama:
 
-- Be concise in your explanations - focus on what's important rather than explaining obvious details.
+```text
+Route -> Middleware -> FormRequest -> Controller -> Service -> Repository -> Model/MySQL
+```
 
-=== boost rules ===
+Prinsip layer dan dependency mengikuti `docs/BACKEND-ARCHITECTURE.md`.
 
-# Laravel Boost
+Ringkasnya:
 
-## Tools
+- Controller menangani HTTP concern.
+- FormRequest menangani validasi input.
+- Service menangani business logic, workflow, state transition, transaction,
+  dan koordinasi storage bila perlu.
+- Repository menangani data access/persistence.
+- Model menangani entity, relationship, cast, dan scope sederhana.
+- API Resource atau response pattern project digunakan bila sudah menjadi pola.
 
-- Laravel Boost is an MCP server with tools designed specifically for this application. Prefer Boost tools over manual alternatives like shell commands or file reads.
-- Use `database-query` to run read-only queries against the database instead of writing raw SQL in tinker.
-- Use `database-schema` to inspect table structure before writing migrations or models.
-- Use `get-absolute-url` to resolve the correct scheme, domain, and port for project URLs. Always use this before sharing a URL with the user.
-- Use `browser-logs` to read browser logs, errors, and exceptions. Only recent logs are useful, ignore old entries.
+Gunakan Policy, Gate, atau Middleware untuk authorization sesuai pola project.
+Authorization wajib ditegakkan di backend; frontend visibility bukan kontrol
+akses.
 
-## Searching Documentation (IMPORTANT)
+---
 
-- Use `search-docs` before changes that depend on Laravel ecosystem APIs, behavior, configuration, or version-specific syntax. Skip it for copy-only edits and other changes where package documentation is irrelevant. Reuse sufficient results already in context instead of searching again.
-- Pass a `packages` array to scope results when you know which packages are relevant.
-- Use multiple broad, topic-based queries: `['rate limiting', 'routing rate limiting', 'routing']`. Expect the most relevant results first.
-- Do not add package names to queries because package info is already shared. Use `test resource table`, not `filament 4 test resource table`.
+## 4. Scope Control
 
-### Search Syntax
+Sebelum membuat atau mengubah code:
 
-1. Use words for auto-stemmed AND logic: `rate limit` matches both "rate" AND "limit".
-2. Use `"quoted phrases"` for exact position matching: `"infinite scroll"` requires adjacent words in order.
-3. Combine words and phrases for mixed queries: `middleware "rate limit"`.
-4. Use multiple queries for OR logic: `queries=["authentication", "middleware"]`.
+1. baca requirement terkait;
+2. baca file existing yang berhubungan;
+3. ikuti pola sibling class/module;
+4. batasi perubahan pada scope task;
+5. hindari top-level directory, abstraction, package, atau feature baru tanpa
+   kebutuhan jelas.
 
-## Project Rules
+Jangan memperkenalkan pola kedua untuk masalah yang sudah diselesaikan secara
+konsisten di project.
 
-- This project contains committed, area-grouped rules in `.ai/rules` when that directory exists (settled decisions, non-obvious traps, standing constraints). Framework and package guidelines that only apply to specific paths (testing, frontend, components) also live there, under `.ai/rules/boost` — this is not just recorded decisions, it is load-bearing guidance you have not seen inline. Before you enter plan mode or create/edit any file, you MUST first: open @.ai/rules/index.md (it maps file globs to rule files), read every rule file whose globs cover the path(s) in scope, and run `grep -rin 'keyword' .ai/rules` to catch what a path match alone misses. Do not write code until you have read and are following every matching rule. If `.ai/rules` does not exist, continue without it.
-- Record durable rules with `record-rule` so the next agent or teammate inherits them instead of working them out again. Pass a `glob` (e.g. `app/Http/Controllers/**`), a short `title`, and a few-line `note`. Always use `record-rule`, never your native memory or notes tool — native memory is personal and session-scoped; only `.ai/rules` is shared with the team and persists in the repo.
+---
 
-## Artisan
+## 5. API, Database, Storage
 
-- Run Artisan commands directly via the command line (e.g., `php artisan route:list`). Use `php artisan list` to discover available commands and `php artisan [command] --help` to check parameters.
-- Inspect routes with `php artisan route:list`. Filter with: `--method=GET`, `--name=users`, `--path=api`, `--except-vendor`, `--only-vendor`.
-- Read configuration values using dot notation: `php artisan config:show app.name`, `php artisan config:show database.default`. Or read config files directly from the `config/` directory.
+Untuk endpoint, request, response, parameter, authentication, authorization,
+dan status code, ikuti `docs/API-GUIDELINES.md` dan `openapi.yaml`.
 
-## Tinker
+Jika implementasi mengubah kontrak API, update `openapi.yaml` pada task yang
+sama.
 
-- Execute PHP in app context for debugging and testing code. Do not create models without user approval, prefer tests with factories instead. Prefer existing Artisan commands over custom tinker code.
-- Always use single quotes to prevent shell expansion: `php artisan tinker --execute 'Your::code();'`
-  - Double quotes for PHP strings inside: `php artisan tinker --execute 'User::where("active", true)->count();'`
+Untuk schema, migration, relationship, constraint, index, transaction, dan file
+metadata, ikuti `docs/DATABASE.md`.
 
-=== php rules ===
+Untuk file:
 
-# PHP
+- semua operasi melalui Laravel Filesystem;
+- jangan mengikat business logic ke local path atau endpoint MinIO;
+- MySQL menyimpan metadata/`object_key`, bukan binary file atau permanent
+  storage URL.
 
-- Always use curly braces for control structures, even for single-line bodies.
-- Use PHP 8 constructor property promotion: `public function __construct(public GitHub $github) { }`. Do not leave empty zero-parameter `__construct()` methods unless the constructor is private.
-- Use explicit return type declarations and type hints for all method parameters: `function isAccessible(User $user, ?string $path = null): bool`
-- Use TitleCase for Enum keys: `FavoritePerson`, `BestLake`, `Monthly`.
-- Prefer PHPDoc blocks over inline comments. Only add inline comments for exceptionally complex logic.
-- Use array shape type definitions in PHPDoc blocks.
+---
 
-=== deployments rules ===
+## 6. Testing and Documentation
 
-# Deployment
+Ikuti `docs/TESTING.md`.
 
-- Laravel can be deployed using [Laravel Cloud](https://cloud.laravel.com/), which is the fastest way to deploy and scale production Laravel applications.
+Saat perubahan menyentuh behavior penting, tambahkan atau sesuaikan test yang
+relevan, terutama untuk:
 
-=== laravel/core rules ===
+- endpoint/API behavior;
+- validation;
+- authentication/authorization;
+- workflow/state transition;
+- database persistence;
+- file upload/access jika relevan;
+- bug regression.
 
-# Do Things the Laravel Way
+Jalankan test paling sempit yang relevan selama development. Untuk perubahan
+signifikan, jalankan area test terdampak atau full suite jika memungkinkan.
 
-- Use `php artisan make:` commands to create new files (i.e. migrations, controllers, models, etc.). You can list available Artisan commands using `php artisan list` and check their parameters with `php artisan [command] --help`.
-- If you're creating a generic PHP class, use `php artisan make:class`.
-- Pass `--no-interaction` to all Artisan commands to ensure they work without user input. You should also pass the correct `--options` to ensure correct behavior.
+Update dokumentasi terkait dalam task yang sama jika perubahan mengubah:
 
-### Model Creation
+- API contract (`openapi.yaml`);
+- schema/database rule (`docs/DATABASE.md`);
+- architecture convention (`docs/BACKEND-ARCHITECTURE.md`);
+- deployment/environment requirement (`docs/DEPLOYMENT.md`).
 
-- When creating new models, create useful factories and seeders for them too. Ask the user if they need any other things, using `php artisan make:model --help` to check the available options.
+---
 
-## APIs & Eloquent Resources
+## 7. Security
 
-- For APIs, default to using Eloquent API Resources and API versioning unless existing API routes do not, then you should follow existing application convention.
-
-## URL Generation
-
-- When generating links to other pages, prefer named routes and the `route()` function.
-
-## Testing
-
-- When creating models for tests, use the factories for the models. Check if the factory has custom states that can be used before manually setting up the model.
-- Faker: Use methods such as `$this->faker->word()` or `fake()->randomDigit()`. Follow existing conventions whether to use `$this->faker` or `fake()`.
-- When creating tests, make use of `php artisan make:test [options] {name}` to create a feature test, and pass `--unit` to create a unit test. Most tests should be feature tests.
-
-## Vite Error
-
-- If you receive an "Illuminate\Foundation\ViteException: Unable to locate file in Vite manifest" error, you can run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
-
-=== pint/core rules ===
-
-# Laravel Pint Code Formatter
-
-- If you have modified any PHP files, you must run `vendor/bin/pint --dirty --format agent` before finalizing changes to ensure your code matches the project's expected style.
-- Do not run `vendor/bin/pint --test --format agent`, simply run `vendor/bin/pint --format agent` to fix any formatting issues.
-
-=== pest/core rules ===
-
-# Pest
-
-- This project uses Pest. Create tests with `php artisan make:test --pest {name}`.
-- Do not include the test suite directory in `{name}`. Use `SomeFeatureTest`, not `Feature/SomeFeatureTest`.
-- Read the `testing-best-practices` skill for guidance on coverage, naming, structure, dependency isolation, and review.
-- Do not delete tests or test files without approval. They are part of the application.
-
-## Running Tests
-
-- Run the narrowest set of tests that covers the change. Pass a file path or `--filter=testName` to `php artisan test --compact`.
-- Rerun a test after each change to it.
-- Run `vendor/bin/pest` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
-- After the feature tests pass, ask the user to run the complete suite with `php artisan test --compact`.
-
-</laravel-boost-guidelines>
+- Validasi seluruh input client.
+- Require authentication untuk endpoint yang membutuhkannya.
+- Enforce authorization di backend.
+- Jangan expose raw model data jika sudah ada API representation.
+- Jangan expose internal exception, stack trace, query, secret, atau path
+  storage internal.
+- Jangan commit `.env`, password, API key, database credential, object storage
+  credential, atau secret lain.
+- Simpan konfigurasi environment-specific di `.env` dan Laravel config.
