@@ -116,7 +116,7 @@ class SsoIamService
         $expected = hash_hmac(
             'sha256',
             "{$encodedHeader}.{$encodedPayload}",
-            (string) config('iam.jwt_secret'),
+            $this->resolveJwtSecret(),
             true,
         );
         $actual = $this->base64UrlDecode($encodedSignature);
@@ -179,12 +179,7 @@ class SsoIamService
         }
 
         if ((bool) config('iam.sync_unit_kerja', true)) {
-            $unitName = collect(Arr::get($payload, config('iam.unit_kerja_field', 'unit_kerja'), []))
-                ->map(fn (mixed $unit): ?string => is_array($unit)
-                    ? ($unit['unit_name'] ?? $unit['name'] ?? $unit['slug'] ?? null)
-                    : (is_string($unit) ? $unit : null))
-                ->filter()
-                ->first();
+            $unitName = $this->unitFromPayload($payload);
 
             if ($unitName) {
                 $unitId = Unit::firstOrCreate([
@@ -271,13 +266,56 @@ class SsoIamService
      */
     private function rolesFromPayload(array $payload): array
     {
-        return collect(Arr::get($payload, config('iam.roles_field', 'roles'), []))
+        $rawRoles = Arr::get($payload, config('iam.roles_field', 'roles'), []);
+
+        if (empty($rawRoles)) {
+            $appKey = (string) ($payload['app_key'] ?? $payload['app'] ?? config('iam.app_key'));
+            if ($appKey !== '') {
+                $rawRoles = Arr::get($payload, "roles_by_app.{$appKey}", []);
+            }
+        }
+
+        return collect(Arr::wrap($rawRoles))
             ->map(fn (mixed $role): ?string => is_array($role)
                 ? ($role['slug'] ?? $role['name'] ?? null)
                 : (is_string($role) ? $role : null))
             ->filter()
             ->values()
             ->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function unitFromPayload(array $payload): ?string
+    {
+        $rawUnit = Arr::get($payload, config('iam.unit_kerja_field', 'unit_kerja'));
+
+        if (empty($rawUnit)) {
+            $rawUnit = Arr::get($payload, 'unit');
+        }
+
+        if (is_string($rawUnit) && trim($rawUnit) !== '') {
+            return trim($rawUnit);
+        }
+
+        if (is_array($rawUnit)) {
+            if (isset($rawUnit['unit_name']) || isset($rawUnit['name']) || isset($rawUnit['slug'])) {
+                $name = $rawUnit['unit_name'] ?? $rawUnit['name'] ?? $rawUnit['slug'] ?? null;
+
+                return is_string($name) && trim($name) !== '' ? trim($name) : null;
+            }
+
+            return collect($rawUnit)
+                ->map(fn (mixed $unit): ?string => is_array($unit)
+                    ? ($unit['unit_name'] ?? $unit['name'] ?? $unit['slug'] ?? null)
+                    : (is_string($unit) ? $unit : null))
+                ->map(fn (?string $name): ?string => $name !== null ? trim($name) : null)
+                ->filter()
+                ->first();
+        }
+
+        return null;
     }
 
     /**
@@ -305,6 +343,21 @@ class SsoIamService
         }
 
         return base64_decode(strtr($value, '-_', '+/'), true) ?: '';
+    }
+
+    private function resolveJwtSecret(): string
+    {
+        $secret = (string) config('iam.jwt_secret');
+
+        if (str_starts_with($secret, 'base64:')) {
+            $decoded = base64_decode(substr($secret, 7), true);
+
+            if ($decoded !== false) {
+                return $decoded;
+            }
+        }
+
+        return $secret;
     }
 
     private function cacheKey(string $code): string

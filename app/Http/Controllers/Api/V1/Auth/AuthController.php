@@ -7,6 +7,7 @@ use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\NotificationService;
+use App\Services\SsoIamService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -16,6 +17,7 @@ class AuthController extends Controller
 {
     public function __construct(
         private readonly NotificationService $notificationService,
+        private readonly SsoIamService $sso,
     ) {}
 
     /**
@@ -67,6 +69,7 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Logout berhasil.',
+            'sso_logout_url' => $this->sso->enabled() ? $this->sso->logoutUrl() : null,
         ]);
     }
 
