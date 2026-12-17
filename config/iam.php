@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\IamUnitKerja;
+
 return [
 
     /*
@@ -222,7 +224,7 @@ return [
     'unit_kerja_field' => env('IAM_UNIT_KERJA_FIELD', 'unit_kerja'),
     'require_unit_kerja' => env('IAM_REQUIRE_UNIT_KERJA', false),
     'sync_unit_kerja' => env('IAM_SYNC_UNIT_KERJA', true),
-    'unit_kerja_model' => env('IAM_UNIT_KERJA_MODEL', \App\Models\IamUnitKerja::class),
+    'unit_kerja_model' => env('IAM_UNIT_KERJA_MODEL', IamUnitKerja::class),
     'roles_field' => env('IAM_ROLES_FIELD', 'roles'),
 
     /*
@@ -492,7 +494,7 @@ return [
     'logout_on_op_initiated' => true,
 
     /*
-    --------------------------------------------------------------------------    | Login Route Name  
+    --------------------------------------------------------------------------    | Login Route Name
     |--------------------------------------------------------------------------
     |
     | The route name for login page (used for unauthenticated redirects).
@@ -518,7 +520,5 @@ return [
             'logout_redirect_route' => env('IAM_LOGOUT_REDIRECT', 'home'),
         ],
     ],
-
-
 
 ];
