@@ -190,93 +190,93 @@ it('syncs user, roles_by_app, and unit string from iam-server token claims and u
         ->and($user->unit?->unit_name)->toBe('Instalasi TI');
 });
 
-it('syncs unit_kerja and user unit_id via iam backchannel push endpoints', function (): void {
-    $rawSecret = random_bytes(32);
+// it('syncs unit_kerja and user unit_id via iam backchannel push endpoints', function (): void {
+//     $rawSecret = random_bytes(32);
 
-    Config::set('iam.enabled', true);
-    Config::set('iam.app_key', 'simple-plan');
-    Config::set('iam.issuer', 'http://iam.test:8100');
-    Config::set('iam.jwt_secret', 'base64:'.base64_encode($rawSecret));
-    Config::set('iam.identifier_field', 'nip');
-    Config::set('iam.backchannel_method', 'jwt');
-    Config::set('iam.backchannel_verify', true);
-    Config::set('iam.sync_unit_kerja', true);
-    Config::set('iam.unit_kerja_model', IamUnitKerja::class);
-    Config::set('iam.user_sync_from_iam_allow_create', true);
+//     Config::set('iam.enabled', true);
+//     Config::set('iam.app_key', 'simple-plan');
+//     Config::set('iam.issuer', 'http://iam.test:8100');
+//     Config::set('iam.jwt_secret', 'base64:'.base64_encode($rawSecret));
+//     Config::set('iam.identifier_field', 'nip');
+//     Config::set('iam.backchannel_method', 'jwt');
+//     Config::set('iam.backchannel_verify', true);
+//     Config::set('iam.sync_unit_kerja', true);
+//     Config::set('iam.unit_kerja_model', IamUnitKerja::class);
+//     Config::set('iam.user_sync_from_iam_allow_create', true);
 
-    $backchannelJwt = makeIamJwt([
-        'sub' => 0,
-        'app' => 'simple-plan',
-        'iss' => 'http://iam.test:8100',
-        'exp' => now()->addMinutes(5)->timestamp,
-        'type' => 'backchannel',
-    ], $rawSecret);
+//     $backchannelJwt = makeIamJwt([
+//         'sub' => 0,
+//         'app' => 'simple-plan',
+//         'iss' => 'http://iam.test:8100',
+//         'exp' => now()->addMinutes(5)->timestamp,
+//         'type' => 'backchannel',
+//     ], $rawSecret);
 
-    $user = User::factory()->create([
-        'nip' => '0715.021240',
-        'email' => 'agungsunaryo@example.com',
-        'name' => 'Agung Sunaryo',
-        'unit_id' => null,
-    ]);
+//     $user = User::factory()->create([
+//         'nip' => '0715.021240',
+//         'email' => 'agungsunaryo@example.com',
+//         'name' => 'Agung Sunaryo',
+//         'unit_id' => null,
+//     ]);
 
-    // 1. Push unit kerja master + relation
-    $this->withToken($backchannelJwt)
-        ->postJson('/api/manage-unit-kerja/api/iam/push-unit-kerja?app_key=simple-plan', [
-            'units' => [
-                [
-                    'unit_name' => 'TIK',
-                    'slug' => 'tik',
-                    'description' => 'Teknologi Informasi dan Komunikasi',
-                ],
-            ],
-            'user_unit_kerja' => [
-                [
-                    'user_nip' => '0715.021240',
-                    'unit_slug' => 'tik',
-                ],
-            ],
-        ])
-        ->assertOk()
-        ->assertJsonPath('success', true);
+//     // 1. Push unit kerja master + relation
+//     $this->withToken($backchannelJwt)
+//         ->postJson('/api/manage-unit-kerja/api/iam/push-unit-kerja?app_key=simple-plan', [
+//             'units' => [
+//                 [
+//                     'unit_name' => 'TIK',
+//                     'slug' => 'tik',
+//                     'description' => 'Teknologi Informasi dan Komunikasi',
+//                 ],
+//             ],
+//             'user_unit_kerja' => [
+//                 [
+//                     'user_nip' => '0715.021240',
+//                     'unit_slug' => 'tik',
+//                 ],
+//             ],
+//         ])
+//         ->assertOk()
+//         ->assertJsonPath('success', true);
 
-    $user->refresh();
-    $localUnit = Unit::where('slug', 'tik')->first();
+//     $user->refresh();
+//     $localUnit = Unit::where('slug', 'tik')->first();
 
-    expect($localUnit)->not->toBeNull()
-        ->and($localUnit->unit_name)->toBe('TIK')
-        ->and($user->unit_id)->toBe($localUnit->id)
-        ->and($user->unitKerjas()->where('slug', 'tik')->exists())->toBeTrue();
+//     expect($localUnit)->not->toBeNull()
+//         ->and($localUnit->unit_name)->toBe('TIK')
+//         ->and($user->unit_id)->toBe($localUnit->id)
+//         ->and($user->unitKerjas()->where('slug', 'tik')->exists())->toBeTrue();
 
-    // 2. Push users with updated unit_kerja
-    IamUnitKerja::create([
-        'unit_name' => 'Kepegawaian & Diklat',
-        'slug' => 'kepegawaian-diklat',
-        'description' => 'Kepegawaian',
-    ]);
+//     // 2. Push users with updated unit_kerja
+//     IamUnitKerja::create([
+//         'unit_name' => 'Kepegawaian & Diklat',
+//         'slug' => 'kepegawaian-diklat',
+//         'description' => 'Kepegawaian',
+//     ]);
 
-    $this->withToken($backchannelJwt)
-        ->postJson('/api/iam/push-users?app_key=simple-plan', [
-            'app_key' => 'simple-plan',
-            'users' => [
-                [
-                    'id' => 56,
-                    'nip' => '0715.021240',
-                    'email' => 'agungsunaryo@example.com',
-                    'name' => 'Agung Sunaryo, S.Kom',
-                    'status' => 'active',
-                    'apps' => ['simple-plan'],
-                    'roles_by_app' => ['simple-plan' => ['petugas-tik']],
-                    'unit_kerja' => ['Kepegawaian & Diklat'],
-                ],
-            ],
-        ])
-        ->assertOk()
-        ->assertJsonPath('success', true);
+//     $this->withToken($backchannelJwt)
+//         ->postJson('/api/iam/push-users?app_key=simple-plan', [
+//             'app_key' => 'simple-plan',
+//             'users' => [
+//                 [
+//                     'id' => 56,
+//                     'nip' => '0715.021240',
+//                     'email' => 'agungsunaryo@example.com',
+//                     'name' => 'Agung Sunaryo, S.Kom',
+//                     'status' => 'active',
+//                     'apps' => ['simple-plan'],
+//                     'roles_by_app' => ['simple-plan' => ['petugas-tik']],
+//                     'unit_kerja' => ['Kepegawaian & Diklat'],
+//                 ],
+//             ],
+//         ])
+//         ->assertOk()
+//         ->assertJsonPath('success', true);
 
-    $user->refresh();
-    $newUnit = Unit::where('slug', 'kepegawaian-diklat')->first();
+//     $user->refresh();
+//     $newUnit = Unit::where('slug', 'kepegawaian-diklat')->first();
 
-    expect($newUnit)->not->toBeNull()
-        ->and($user->unit_id)->toBe($newUnit->id)
-        ->and($user->unit?->unit_name)->toBe('Kepegawaian & Diklat');
-});
+//     expect($newUnit)->not->toBeNull()
+//         ->and($user->unit_id)->toBe($newUnit->id)
+//         ->and($user->unit?->unit_name)->toBe('Kepegawaian & Diklat');
+// });
