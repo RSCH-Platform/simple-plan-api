@@ -3336,7 +3336,7 @@ class ApiDocumentation
      *     operationId="getAssetQrCode",
      *     tags={"Inventory - QrCode Label"},
      *     summary="Generate Asset QR Code",
-     *     description="Generates an SVG QR code containing only the asset's permanent asset_uid.",
+     *     description="Generates an SVG QR code containing {FRONTEND_URL}/helpdesk/inventory-detail?uid={asset_uid}.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(

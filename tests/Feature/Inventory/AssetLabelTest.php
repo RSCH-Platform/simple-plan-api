@@ -6,10 +6,12 @@ use App\Models\AssetClassification;
 use App\Models\AssetItem;
 use App\Models\AssetLocation;
 use App\Models\User;
+use App\Services\AssetQrCodeService;
 use Database\Seeders\CorePermissionSeeder;
 use Database\Seeders\DomainPermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Config;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
 
@@ -26,6 +28,14 @@ function authenticateAssetLabelUser(string $role = 'super-admin'): void
     $user->assignRole($role);
     Sanctum::actingAs($user);
 }
+
+test('QR aset memakai URL detail inventaris frontend dengan UID', function (): void {
+    Config::set('app.frontend_url', 'https://frontend.example.test/');
+    $asset = Asset::factory()->create();
+
+    expect(app(AssetQrCodeService::class)->url($asset))
+        ->toBe('https://frontend.example.test/helpdesk/inventory-detail?uid='.$asset->asset_uid);
+});
 
 test('pengguna yang diizinkan dapat membuat label HTML untuk aset', function (): void {
     authenticateAssetLabelUser();

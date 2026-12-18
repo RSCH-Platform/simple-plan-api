@@ -1302,7 +1302,8 @@ paths:
       description: |
         Label contains the RS Citra Husada letterhead, inventory number, name
         (asset_items.name followed by assets.detail_item when present), location,
-        condition, and a QR code containing the permanent asset UID.
+        condition, and a QR code containing the frontend URL
+        {FRONTEND_URL}/helpdesk/inventory-detail?uid={asset_uid}.
       x-auth-required: true
       parameters:
         - name: asset
@@ -1647,7 +1648,7 @@ paths:
         - name: uid
           in: path
           required: true
-          description: Permanent asset UID encoded directly in the QR code.
+          description: Permanent asset UID passed as the uid query parameter in the QR code URL.
           schema: { type: string, minLength: 26, maxLength: 26 }
       responses:
         "200":
