@@ -105,27 +105,31 @@ test('asset repository search can find assets by code and item name', function (
     expect($resultsAll)->toHaveCount(2);
 });
 
-test('asset repository filteredQuery can find assets by detail_item', function (): void {
+test('asset repository filteredQuery ignores non-table fields like detail_item and notes', function (): void {
     $repository = app(AssetRepository::class);
 
     $classification = AssetClassification::factory()->create();
-    $location = AssetLocation::factory()->create();
-    $item = AssetItem::factory()->create(['asset_classification_id' => $classification->id]);
+    $location = AssetLocation::factory()->create(['name' => 'Ruang IT']);
+    $item1 = AssetItem::factory()->create(['asset_classification_id' => $classification->id, 'name' => 'CCTV']);
+    $item2 = AssetItem::factory()->create(['asset_classification_id' => $classification->id, 'name' => 'DVR']);
 
-    $asset1 = Asset::factory()->forInventory($classification, $location, $item)->create([
-        'detail_item' => 'Meja Makan',
+    $asset1 = Asset::factory()->forInventory($classification, $location, $item1)->create([
+        'detail_item' => 'Kamera Lorong',
     ]);
-    $asset2 = Asset::factory()->forInventory($classification, $location, $item)->create([
-        'detail_item' => 'Meja Lab',
+    Asset::factory()->forInventory($classification, $location, $item2)->create([
+        'detail_item' => 'DVR untuk TV Monitoring',
+        'notes' => 'Terhubung ke TV lobby',
+        'serial_number' => 'SN-TV-9988',
+        'model_specification' => 'Model TV-Pro',
     ]);
 
-    $results = $repository->filteredQuery(['search' => 'Makan'])->get();
+    $results = $repository->filteredQuery(['search' => 'TV'])->get();
 
     expect($results)->toHaveCount(1)
         ->and($results->first()->id)->toBe($asset1->id);
 });
 
-test('assets and inventories list endpoints search across all supported fields including asset_uid and null-year full_code', function (): void {
+test('assets and inventories list endpoints search only primary visible fields', function (): void {
     Role::findOrCreate('super-admin', 'web');
     $user = User::factory()->create();
     $user->assignRole('super-admin');
@@ -191,17 +195,8 @@ test('assets and inventories list endpoints search across all supported fields i
     $queriesMatchingFirst = [
         '5/133/32/34',
         '  5/133/32/34  ',
-        $assetWithYear->asset_uid,
-        substr($assetWithYear->asset_uid, -12),
-        'Laptop Admin SIMRS',
-        'SN-THINKPAD-9981',
-        'lenovo',
-        'ThinkPad T14',
-        'Rak Server B2',
-        'Catatan khusus audit IT',
         'Laptop Operasional',
         'Ruang Server Utama',
-        'Alat IT',
     ];
 
     foreach ($queriesMatchingFirst as $keyword) {
@@ -210,13 +205,29 @@ test('assets and inventories list endpoints search across all supported fields i
         expect(collect($response->json('data'))->pluck('id')->all())->toBe([$assetWithYear->id]);
     }
 
+    $queriesIgnored = [
+        $assetWithYear->asset_uid,
+        'SN-THINKPAD-9981',
+        'ThinkPad T14',
+        'Rak Server B2',
+        'Catatan khusus audit IT',
+        'Laptop Admin SIMRS',
+        'lenovo',
+    ];
+
+    foreach ($queriesIgnored as $keyword) {
+        $response = $this->getJson('/api/v1/assets?search='.urlencode($keyword));
+        $response->assertOk();
+        expect($response->json('data'))->toBeEmpty();
+    }
+
     // Search full_code containing "/-" for null purchase_year asset via /inventories alias
     $nullYearResponse = $this->getJson('/api/v1/inventories?search='.urlencode('  3/1/-/12  '));
     $nullYearResponse->assertOk();
     expect(collect($nullYearResponse->json('data'))->pluck('id')->all())->toBe([$assetWithoutYear->id]);
 
     // Search OR clauses must not leak across AND filters
-    $combinedFilter = $this->getJson('/api/v1/assets?search=Lenovo&location_id='.$locationIgd->id);
+    $combinedFilter = $this->getJson('/api/v1/assets?search=Laptop&location_id='.$locationIgd->id);
     $combinedFilter->assertOk();
     expect($combinedFilter->json('data'))->toBeEmpty();
 });
@@ -252,7 +263,7 @@ test('assets index supports item_id alias and prioritizes asset_item_id when bot
     $this->getJson('/api/v1/assets?item_id=999999')->assertUnprocessable();
 });
 
-test('assets search endpoint trims whitespace, searches extended fields, and isolates by location_id', function (): void {
+test('assets search endpoint trims whitespace, searches code and item name, and isolates by location_id', function (): void {
     Role::findOrCreate('super-admin', 'web');
     $user = User::factory()->create();
     $user->assignRole('super-admin');
@@ -301,11 +312,7 @@ test('assets search endpoint trims whitespace, searches extended fields, and iso
 
     $keywords = [
         '  3/1/-/99  ',
-        '  Printer Label Obat  ',
-        '  Zebra  ',
-        '  SN-ZEBRA-001  ',
-        '  ZD220 Direct Thermal  ',
-        '  '.$assetA->asset_uid.'  ',
+        '  Printer Thermal  ',
     ];
 
     foreach ($keywords as $keyword) {
@@ -314,10 +321,17 @@ test('assets search endpoint trims whitespace, searches extended fields, and iso
         expect(collect($response->json('data'))->pluck('id')->all())->toBe([$assetA->id]);
     }
 
-    // Must never leak asset from another location even when serial_number or asset_uid matches
-    $crossLocationBySerial = $this->getJson('/api/v1/assets/search?location_id='.$locationA->id.'&search=SN-ZEBRA-999');
-    $crossLocationBySerial->assertOk();
-    expect($crossLocationBySerial->json('data'))->toBeEmpty();
+    // Non-primary fields must not match
+    foreach (['Zebra', 'SN-ZEBRA-001', 'ZD220 Direct Thermal', $assetA->asset_uid] as $ignored) {
+        $res = $this->getJson('/api/v1/assets/search?location_id='.$locationA->id.'&search='.urlencode($ignored));
+        $res->assertOk();
+        expect($res->json('data'))->toBeEmpty();
+    }
+
+    // Must never leak asset from another location
+    $crossLocationByCode = $this->getJson('/api/v1/assets/search?location_id='.$locationA->id.'&search='.urlencode('3/2/-/100'));
+    $crossLocationByCode->assertOk();
+    expect($crossLocationByCode->json('data'))->toBeEmpty();
 
     $crossLocationByUid = $this->getJson('/api/v1/assets/search?location_id='.$locationA->id.'&search='.urlencode($assetB->asset_uid));
     $crossLocationByUid->assertOk();
