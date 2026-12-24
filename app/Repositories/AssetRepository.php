@@ -28,9 +28,11 @@ class AssetRepository
         $search = trim((string) ($filters['search'] ?? ''));
 
         if ($search !== '') {
-            $query->where(function (Builder $query) use ($search): void {
+            $shouldMatchUid = mb_strlen($search) >= 8;
+
+            $query->where(function (Builder $query) use ($search, $shouldMatchUid): void {
                 $query->where('serial_number', 'like', "%{$search}%")
-                    ->orWhere('assets.asset_uid', 'like', "%{$search}%")
+                    ->when($shouldMatchUid, fn (Builder $q): Builder => $q->orWhere('assets.asset_uid', 'like', "%{$search}%"))
                     ->orWhere('brand', 'like', "%{$search}%")
                     ->orWhere('model_specification', 'like', "%{$search}%")
                     ->orWhere('detail_item', 'like', "%{$search}%")
@@ -108,16 +110,17 @@ class AssetRepository
     public function search(int $locationId, ?string $search): Collection
     {
         $keyword = trim((string) ($search ?? ''));
+        $shouldMatchUid = mb_strlen($keyword) >= 8;
 
         return Asset::query()
             ->with(['assetCode.classification', 'assetCode.location', 'assetCode.item'])
             ->whereHas('assetCode', fn (Builder $query): Builder => $query->where('asset_location_id', $locationId))
             ->when(
                 $keyword !== '',
-                fn (Builder $query): Builder => $query->where(function (Builder $query) use ($keyword): void {
+                fn (Builder $query): Builder => $query->where(function (Builder $query) use ($keyword, $shouldMatchUid): void {
                     $query
-                        ->where('assets.asset_uid', 'like', "%{$keyword}%")
-                        ->orWhere('assets.detail_item', 'like', "%{$keyword}%")
+                        ->where('assets.detail_item', 'like', "%{$keyword}%")
+                        ->when($shouldMatchUid, fn (Builder $q): Builder => $q->orWhere('assets.asset_uid', 'like', "%{$keyword}%"))
                         ->orWhere('assets.serial_number', 'like', "%{$keyword}%")
                         ->orWhere('assets.brand', 'like', "%{$keyword}%")
                         ->orWhere('assets.model_specification', 'like', "%{$keyword}%")

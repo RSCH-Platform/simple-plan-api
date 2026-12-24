@@ -11,9 +11,9 @@ trait HasSearchable
      */
     public function applySearch(Builder $query, array|string $columns = ['name']): Builder
     {
-        $search = request('search');
+        $search = trim((string) request('search', ''));
 
-        if (! $search) {
+        if ($search === '') {
             return $query;
         }
 
