@@ -89,7 +89,8 @@ class TicketRepository
                 function (Builder $query, string $search): Builder {
                     return $query->where(function (Builder $query) use ($search): void {
                         $query
-                            ->whereHas(
+                            ->whereLike('ticket_number', "%{$search}%")
+                            ->orWhereHas(
                                 'reporter',
                                 fn (Builder $reporterQuery): Builder => $reporterQuery
                                     ->whereLike('name', "%{$search}%"),
