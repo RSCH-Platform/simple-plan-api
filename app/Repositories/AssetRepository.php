@@ -28,22 +28,10 @@ class AssetRepository
         $search = trim((string) ($filters['search'] ?? ''));
 
         if ($search !== '') {
-            $shouldMatchUid = mb_strlen($search) >= 8;
-
-            $query->where(function (Builder $query) use ($search, $shouldMatchUid): void {
-                $query->where('serial_number', 'like', "%{$search}%")
-                    ->when($shouldMatchUid, fn (Builder $q): Builder => $q->orWhere('assets.asset_uid', 'like', "%{$search}%"))
-                    ->orWhere('brand', 'like', "%{$search}%")
-                    ->orWhere('model_specification', 'like', "%{$search}%")
-                    ->orWhere('detail_item', 'like', "%{$search}%")
-                    ->orWhere('location_detail', 'like', "%{$search}%")
-                    ->orWhere('notes', 'like', "%{$search}%")
-                    ->orWhereHas('assetCode', function (Builder $code) use ($search): void {
-                        $code->where('full_code', 'like', "%{$search}%")
-                            ->orWhereHas('item', fn (Builder $item): Builder => $item->where('name', 'like', "%{$search}%"))
-                            ->orWhereHas('location', fn (Builder $location): Builder => $location->where('name', 'like', "%{$search}%"))
-                            ->orWhereHas('classification', fn (Builder $classification): Builder => $classification->where('name', 'like', "%{$search}%"));
-                    });
+            $query->whereHas('assetCode', function (Builder $code) use ($search): void {
+                $code->where('full_code', 'like', "%{$search}%")
+                    ->orWhereHas('item', fn (Builder $item): Builder => $item->where('name', 'like', "%{$search}%"))
+                    ->orWhereHas('location', fn (Builder $location): Builder => $location->where('name', 'like', "%{$search}%"));
             });
         }
 
@@ -110,24 +98,15 @@ class AssetRepository
     public function search(int $locationId, ?string $search): Collection
     {
         $keyword = trim((string) ($search ?? ''));
-        $shouldMatchUid = mb_strlen($keyword) >= 8;
 
         return Asset::query()
             ->with(['assetCode.classification', 'assetCode.location', 'assetCode.item'])
             ->whereHas('assetCode', fn (Builder $query): Builder => $query->where('asset_location_id', $locationId))
             ->when(
                 $keyword !== '',
-                fn (Builder $query): Builder => $query->where(function (Builder $query) use ($keyword, $shouldMatchUid): void {
-                    $query
-                        ->where('assets.detail_item', 'like', "%{$keyword}%")
-                        ->when($shouldMatchUid, fn (Builder $q): Builder => $q->orWhere('assets.asset_uid', 'like', "%{$keyword}%"))
-                        ->orWhere('assets.serial_number', 'like', "%{$keyword}%")
-                        ->orWhere('assets.brand', 'like', "%{$keyword}%")
-                        ->orWhere('assets.model_specification', 'like', "%{$keyword}%")
-                        ->orWhereHas('assetCode', function (Builder $code) use ($keyword): void {
-                            $code->where('full_code', 'like', "%{$keyword}%")
-                                ->orWhereHas('item', fn (Builder $item): Builder => $item->where('name', 'like', "%{$keyword}%"));
-                        });
+                fn (Builder $query): Builder => $query->whereHas('assetCode', function (Builder $code) use ($keyword): void {
+                    $code->where('full_code', 'like', "%{$keyword}%")
+                        ->orWhereHas('item', fn (Builder $item): Builder => $item->where('name', 'like', "%{$keyword}%"));
                 }),
             )
             ->orderBy('id')
